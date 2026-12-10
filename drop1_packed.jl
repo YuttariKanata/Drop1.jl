@@ -1,6 +1,6 @@
-using Printf, Profile, BenchmarkTools, PProf, JET, Cthulhu, Profile, InteractiveUtils
+using Printf
 
-global DROP1VER::Int = 1
+global DROP1VER::Int = 2
 
 const EdgeKey = Tuple{Tuple,Int}
 const OddOption = NTuple{4,Int}   # (child_digit, boundary_bit, binomial_u, sign)
