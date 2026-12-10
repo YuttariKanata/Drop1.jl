@@ -104,12 +104,9 @@ end
     return nothing
 end
 
-function without_zero_coefficients(coefficients::Dict{K,BigInt}) where {K}
-    cleaned = Dict{K,BigInt}()
-    for (key, value) in coefficients
-        iszero(value) || (cleaned[key] = value)
-    end
-    return cleaned
+function remove_zero_coefficients!(coefficients::Dict{K,BigInt}) where {K}
+    filter!(pair -> !iszero(pair.second), coefficients)
+    return coefficients
 end
 
 function unpack_child(child_code::UInt128, base::UInt128)
@@ -244,7 +241,7 @@ function packed_transitions(weights::Tuple, kernel::PackedKernel)
         empty!(current_layer)
     end
 
-    return without_zero_coefficients(edges)
+    return remove_zero_coefficients!(edges)
 end
 
 function solve_recursive(weights::Tuple,
@@ -271,7 +268,7 @@ function solve_recursive(weights::Tuple,
         end
     end
 
-    result = without_zero_coefficients(result)
+    result = remove_zero_coefficients!(result)
     memo[weights] = result
     return result
 end

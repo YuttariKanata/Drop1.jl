@@ -4,12 +4,10 @@ using Dates
 using Printf
 using Statistics
 
-# Load the implementation only when it has not already been loaded in this REPL.
-if !isdefined(@__MODULE__, :drop1)
-    include(joinpath(@__DIR__, "drop1_packed.jl"))
-end
+include("drop1_packed.jl")
 
 drop1_benchmark_index() = (3, 1, 4, 1, 1, 1, 1, 5, 1, 1, 3)
+global LAST_BENCHMARK_REPORT = nothing
 
 function admissible_indexes(n::Int)
     n >= 3 || throw(ArgumentError("n must be at least 3"))
@@ -35,77 +33,33 @@ end
 
 seconds_string(time_ns::Real) = @sprintf("%.6f s", time_ns / 1.0e9)
 mib_string(bytes::Integer) = @sprintf("%.2f MiB", bytes / 2.0^20)
+
 gc_percent(stats) = 100 * stats.gc_time / max(stats.median_time, 1)
 gc_percent_string(stats) = @sprintf("%.2f%%", gc_percent(stats))
 
 function benchmark_summary(trial)
-    low = minimum(trial)
-    middle = median(trial)
-    high = maximum(trial)
+    minimum_sample = minimum(trial)
+    median_sample = median(trial)
+    maximum_sample = maximum(trial)
 
     return (
-        minimum_time=low.time,
-        median_time=middle.time,
-        maximum_time=high.time,
-        memory=middle.memory,
-        allocations=middle.allocs,
-        gc_time=middle.gctime,
+        minimum_time=minimum_sample.time,
+        median_time=median_sample.time,
+        maximum_time=maximum_sample.time,
+        memory=median_sample.memory,
+        allocations=median_sample.allocs,
+        gc_time=median_sample.gctime,
     )
 end
 
-function append_benchmark_record!(;
-    n::Int,
-    index_count::Int,
-    samples::Int,
-    suite,
-    fixed,
-)
-    path = joinpath(@__DIR__, "records.md")
-    version = isdefined(@__MODULE__, :DROP1VER) ? getfield(@__MODULE__, :DROP1VER) : "unknown"
-    suite_stats = benchmark_summary(suite)
-    fixed_stats = benchmark_summary(fixed)
-    timestamp = Dates.format(now(), dateformat"yyyy-mm-dd HH:MM:SS")
-
-    open(path, "a") do io
-        println(io, "\n## Benchmark: $timestamp")
-        println(io)
-        println(io, "- Drop1 version: `$(version)`")
-        println(io, "- Julia: `$(VERSION)`")
-        println(io, "- CPU: `$(Sys.CPU_NAME)`")
-        println(io, "- Threads: `$(Threads.nthreads())`")
-        println(io, "- BenchmarkTools samples: `$(samples)`; evaluations per sample: `1`")
-        println(io)
-        println(io, "### All admissible indexes, weight $n")
-        println(io)
-        println(io, "- Number of indexes: **$index_count**")
-        println(io, "- Minimum / median / maximum: $(seconds_string(suite_stats.minimum_time)) / $(seconds_string(suite_stats.median_time)) / $(seconds_string(suite_stats.maximum_time))")
-        println(io, "- Median allocated memory: $(mib_string(suite_stats.memory))")
-        println(io, "- Median allocations: $(suite_stats.allocations)")
-        println(io, "- Median GC time: $(seconds_string(suite_stats.gc_time)) ($(gc_percent_string(suite_stats)))")
-        println(io)
-        println(io, "### Fixed baseline index")
-        println(io)
-        println(io, "```julia")
-        println(io, drop1_benchmark_index())
-        println(io, "```")
-        println(io)
-        println(io, "- Minimum / median / maximum: $(seconds_string(fixed_stats.minimum_time)) / $(seconds_string(fixed_stats.median_time)) / $(seconds_string(fixed_stats.maximum_time))")
-        println(io, "- Median allocated memory: $(mib_string(fixed_stats.memory))")
-        println(io, "- Median allocations: $(fixed_stats.allocations)")
-        println(io, "- Median GC time: $(seconds_string(fixed_stats.gc_time)) ($(gc_percent_string(fixed_stats)))")
-    end
-
-    return path
-end
-
-function bench_all10(; n::Int=12, samples::Int=3)
+function run_benchmark(; n::Int=12, samples::Int=3)
     samples >= 1 || throw(ArgumentError("samples must be positive"))
 
     indexes = admissible_indexes(n)
     isempty(indexes) && throw(ArgumentError("no admissible indexes found for n=$n"))
 
     println("Drop1 benchmark")
-    println("  admissible indexes: $n (weight), $(length(indexes)) cases")
+    println("  admissible indexes: weight $n, $(length(indexes)) cases")
     println("  fixed baseline: $(drop1_benchmark_index())")
     println("  warm-up: running all cases once...")
 
@@ -124,32 +78,106 @@ function bench_all10(; n::Int=12, samples::Int=3)
     fixed_benchmark = @benchmarkable drop1($fixed_index)
     fixed_trial = BenchmarkTools.run(fixed_benchmark; samples=samples, evals=1)
 
-    record_path = append_benchmark_record!(;
+    version = isdefined(@__MODULE__, :DROP1VER) ? getfield(@__MODULE__, :DROP1VER) : "unknown"
+
+    return (
+        timestamp=now(),
+        version=version,
+        julia_version=VERSION,
+        cpu=Sys.CPU_NAME,
+        threads=Threads.nthreads(),
         n=n,
         index_count=length(indexes),
         samples=samples,
         suite=suite_trial,
         fixed=fixed_trial,
     )
+end
 
-    suite_stats = benchmark_summary(suite_trial)
-    fixed_stats = benchmark_summary(fixed_trial)
+function print_benchmark_report(report)
+    suite_stats = benchmark_summary(report.suite)
+    fixed_stats = benchmark_summary(report.fixed)
 
     println()
-    println("All admissible indexes:")
-    println("  median:      $(seconds_string(suite_stats.median_time))")
-    println("  memory:      $(mib_string(suite_stats.memory))")
+    println("All admissible indexes (weight $(report.n), $(report.index_count) cases):")
+    println("  minimum:    $(seconds_string(suite_stats.minimum_time))")
+    println("  median:     $(seconds_string(suite_stats.median_time))")
+    println("  maximum:    $(seconds_string(suite_stats.maximum_time))")
+    println("  memory:     $(mib_string(suite_stats.memory))")
     println("  allocations: $(suite_stats.allocations)")
-    println("  GC:          $(gc_percent_string(suite_stats))")
-    println("Fixed baseline:")
-    println("  median:      $(seconds_string(fixed_stats.median_time))")
-    println("  memory:      $(mib_string(fixed_stats.memory))")
+    println("  GC:         $(seconds_string(suite_stats.gc_time)) ($(gc_percent_string(suite_stats)))")
+
+    println()
+    println("Fixed baseline index $(drop1_benchmark_index()):")
+    println("  minimum:    $(seconds_string(fixed_stats.minimum_time))")
+    println("  median:     $(seconds_string(fixed_stats.median_time))")
+    println("  maximum:    $(seconds_string(fixed_stats.maximum_time))")
+    println("  memory:     $(mib_string(fixed_stats.memory))")
     println("  allocations: $(fixed_stats.allocations)")
-    println("  GC:          $(gc_percent_string(fixed_stats))")
-    println("Appended results to: $record_path")
+    println("  GC:         $(seconds_string(fixed_stats.gc_time)) ($(gc_percent_string(fixed_stats)))")
 
     return nothing
 end
 
-# Including this file runs the default benchmark and appends its results to records.md.
-bench_all10()
+"""Run the benchmark, print results, and keep them in LAST_BENCHMARK_REPORT.
+This function does not write to records.md."""
+function bench_all10(; n::Int=12, samples::Int=3)
+    report = run_benchmark(; n=n, samples=samples)
+    print_benchmark_report(report)
+    global LAST_BENCHMARK_REPORT = report
+    println()
+    println("Results are only in this REPL. Run record_benchmark!() to append them to records.md.")
+    return report
+end
+
+function append_benchmark_record!(report)
+    path = joinpath(@__DIR__, "records.md")
+    suite_stats = benchmark_summary(report.suite)
+    fixed_stats = benchmark_summary(report.fixed)
+    timestamp = Dates.format(report.timestamp, dateformat"yyyy-mm-dd HH:MM:SS")
+
+    open(path, "a") do io
+        println(io, "\n## Benchmark: $timestamp")
+        println(io)
+        println(io, "- Drop1 version: `$(report.version)`")
+        println(io, "- Julia: `$(report.julia_version)`")
+        println(io, "- CPU: `$(report.cpu)`")
+        println(io, "- Threads: `$(report.threads)`")
+        println(io, "- BenchmarkTools samples: `$(report.samples)`; evaluations per sample: `1`")
+        println(io)
+        println(io, "### All admissible indexes, weight $(report.n)")
+        println(io)
+        println(io, "- Number of indexes: **$(report.index_count)**")
+        println(io, "- Minimum / median / maximum: $(seconds_string(suite_stats.minimum_time)) / $(seconds_string(suite_stats.median_time)) / $(seconds_string(suite_stats.maximum_time))")
+        println(io, "- Median allocated memory: $(mib_string(suite_stats.memory))")
+        println(io, "- Median allocations: $(suite_stats.allocations)")
+        println(io, "- Median GC time: $(seconds_string(suite_stats.gc_time)) ($(gc_percent_string(suite_stats)))")
+        println(io)
+        println(io, "### Fixed baseline index")
+        println(io)
+        println(io, "```julia")
+        println(io, drop1_benchmark_index())
+        println(io, "```")
+        println(io)
+        println(io, "- Minimum / median / maximum: $(seconds_string(fixed_stats.minimum_time)) / $(seconds_string(fixed_stats.median_time)) / $(seconds_string(fixed_stats.maximum_time))")
+        println(io, "- Median allocated memory: $(mib_string(fixed_stats.memory))")
+        println(io, "- Median allocations: $(fixed_stats.allocations)")
+        println(io, "- Median GC time: $(seconds_string(fixed_stats.gc_time)) ($(gc_percent_string(fixed_stats)))")
+        println(io)
+    end
+
+    return path
+end
+
+"""Append the most recent bench_all10() result to records.md.
+No benchmark is rerun. Pass a report explicitly to record an older/custom run."""
+function record_benchmark!(report=LAST_BENCHMARK_REPORT)
+    report === nothing && throw(ArgumentError("No benchmark result is available. Run bench_all10() first."))
+    path = append_benchmark_record!(report)
+    println("Appended benchmark results to: $path")
+    return path
+end
+
+# Including benchmark.jl runs the benchmark and prints to the REPL only.
+# To append that result to records.md, call record_benchmark!() explicitly.
+global LAST_BENCHMARK_REPORT = bench_all10()
