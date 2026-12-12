@@ -15,25 +15,37 @@ struct PSeqNode{T<:Integer}
 end
 
 # Hash-consed append-only sequence pool.
+# Small positive values use direct-index caches; larger values use Dict fallbacks.
 # BigInt values in `values`, `value_ids`, and node totals are frozen after insertion.
 mutable struct PSeqPool{T<:Integer}
     nodes::Vector{PSeqNode{T}}
     values::Vector{T}
     value_ids::Dict{T,Int}
     links::Dict{PSeqLink,Int}
+    small_value_ids::Vector{Int}
+    small_links::Vector{Vector{Int}}
+    collect_stats::Bool
     value_hits::Int
     value_misses::Int
     link_hits::Int
     link_misses::Int
 end
 
-function PSeqPool{T}() where {T<:Integer}
+function PSeqPool{T}(; small_value_limit::Integer=16,
+                     collect_stats::Bool=false) where {T<:Integer}
+    small_value_limit >= 0 || throw(ArgumentError("small_value_limit must be nonnegative"))
+    limit = Int(min(small_value_limit, 16))
     zero_value = zero(T)
     nodes = PSeqNode{T}[PSeqNode{T}(0, 0, 0, zero_value)]
-    return PSeqPool{T}(nodes, T[], Dict{T,Int}(), Dict{PSeqLink,Int}(), 0, 0, 0, 0)
+    small_value_ids = zeros(Int, limit)
+    small_links = [zeros(Int, 1) for _ in 1:limit]
+    return PSeqPool{T}(
+        nodes, T[], Dict{T,Int}(), Dict{PSeqLink,Int}(),
+        small_value_ids, small_links, collect_stats, 0, 0, 0, 0,
+    )
 end
 
-PSeqPool() = PSeqPool{Int}()
+PSeqPool(; kwargs...) = PSeqPool{Int}(; kwargs...)
 const PSEQ_EMPTY_ID = 1
 
 @inline pseq_freeze_value(::Type{BigInt}, value) = deepcopy(BigInt(value))
@@ -43,9 +55,23 @@ const PSEQ_EMPTY_ID = 1
 
 @inline function pseq_intern_value!(pool::PSeqPool{T}, raw_value::Integer)::Int where {T}
     value = convert(T, raw_value)
+    small_digit = (value >= one(T) && value <= length(pool.small_value_ids)) ?
+                  Int(value) : 0
+
+    if small_digit != 0
+        value_id = @inbounds pool.small_value_ids[small_digit]
+        if value_id != 0
+            pool.collect_stats && (pool.value_hits += 1)
+            return value_id
+        end
+    end
+
     value_id = get(pool.value_ids, value, 0)
     if value_id != 0
-        pool.value_hits += 1
+        if small_digit != 0
+            @inbounds pool.small_value_ids[small_digit] = value_id
+        end
+        pool.collect_stats && (pool.value_hits += 1)
         return value_id
     end
 
@@ -53,24 +79,18 @@ const PSEQ_EMPTY_ID = 1
     value_id = length(pool.values) + 1
     push!(pool.values, stored_value)
     pool.value_ids[stored_value] = value_id
-    pool.value_misses += 1
+    if small_digit != 0
+        @inbounds pool.small_value_ids[small_digit] = value_id
+    end
+    pool.collect_stats && (pool.value_misses += 1)
     return value_id
 end
 
 @inline pseq_add_total(::Type{BigInt}, x::BigInt, y::BigInt) = x + y
 @inline pseq_add_total(::Type{Int}, x::Int, y::Int) = Base.Checked.checked_add(x, y)
 
-@inline function pseq_append_value_id!(pool::PSeqPool{T}, parent_id::Int, value_id::Int)::Int where {T}
-    1 <= parent_id <= length(pool.nodes) || throw(BoundsError(pool.nodes, parent_id))
-    1 <= value_id <= length(pool.values) || throw(BoundsError(pool.values, value_id))
-
-    key = PSeqLink(parent_id, value_id)
-    node_id = get(pool.links, key, 0)
-    if node_id != 0
-        pool.link_hits += 1
-        return node_id
-    end
-
+@inline function pseq_create_link!(pool::PSeqPool{T}, parent_id::Int,
+                                   value_id::Int, key::PSeqLink)::Int where {T}
     parent = @inbounds pool.nodes[parent_id]
     value = @inbounds pool.values[value_id]
     total = pseq_add_total(T, parent.total, value)
@@ -78,9 +98,65 @@ end
     node_id = length(pool.nodes) + 1
 
     push!(pool.nodes, PSeqNode{T}(parent_id, value_id, depth, total))
+    for links_for_value in pool.small_links
+        push!(links_for_value, 0)
+    end
     pool.links[key] = node_id
-    pool.link_misses += 1
+    pool.collect_stats && (pool.link_misses += 1)
     return node_id
+end
+
+@inline function pseq_append_small_value_id!(pool::PSeqPool, parent_id::Int,
+                                             value_id::Int, digit::Int)::Int
+    cached_id = @inbounds pool.small_links[digit][parent_id]
+    if cached_id != 0
+        pool.collect_stats && (pool.link_hits += 1)
+        return cached_id
+    end
+
+    key = PSeqLink(parent_id, value_id)
+    node_id = get(pool.links, key, 0)
+    if node_id != 0
+        @inbounds pool.small_links[digit][parent_id] = node_id
+        pool.collect_stats && (pool.link_hits += 1)
+        return node_id
+    end
+
+    node_id = pseq_create_link!(pool, parent_id, value_id, key)
+    @inbounds pool.small_links[digit][parent_id] = node_id
+    return node_id
+end
+
+@inline function pseq_append_value_id!(pool::PSeqPool{T}, parent_id::Int,
+                                       value_id::Int)::Int where {T}
+    1 <= parent_id <= length(pool.nodes) || throw(BoundsError(pool.nodes, parent_id))
+    1 <= value_id <= length(pool.values) || throw(BoundsError(pool.values, value_id))
+
+    value = @inbounds pool.values[value_id]
+    if value >= one(T) && value <= length(pool.small_links)
+        return pseq_append_small_value_id!(pool, parent_id, value_id, Int(value))
+    end
+
+    key = PSeqLink(parent_id, value_id)
+    node_id = get(pool.links, key, 0)
+    if node_id != 0
+        pool.collect_stats && (pool.link_hits += 1)
+        return node_id
+    end
+    return pseq_create_link!(pool, parent_id, value_id, key)
+end
+
+@inline function pseq_append_digit!(pool::PSeqPool, parent_id::Int,
+                                    digit::Integer)::Int
+    if digit >= 1 && digit <= length(pool.small_value_ids)
+        d = Int(digit)
+        value_id = @inbounds pool.small_value_ids[d]
+        if value_id == 0
+            value_id = pseq_intern_value!(pool, digit)
+        end
+        return pseq_append_small_value_id!(pool, parent_id, value_id, d)
+    end
+    return pseq_append!(pool, parent_id, digit)
 end
 
 @inline function pseq_append!(pool::PSeqPool, parent_id::Int, value::Integer)::Int
@@ -124,9 +200,17 @@ pseq_materialize_tuple(pool::PSeqPool, id::Int) = Tuple(pseq_materialize_vector(
 function pseq_check_invariants(pool::PSeqPool{T}) where {T}
     length(pool.nodes) == length(pool.links) + 1 || return false
     length(pool.values) == length(pool.value_ids) || return false
+    all(length(links) == length(pool.nodes) for links in pool.small_links) || return false
 
     for (value_id, value) in enumerate(pool.values)
         get(pool.value_ids, value, 0) == value_id || return false
+    end
+
+    for digit in eachindex(pool.small_value_ids)
+        value_id = @inbounds pool.small_value_ids[digit]
+        value_id == 0 && continue
+        1 <= value_id <= length(pool.values) || return false
+        (@inbounds pool.values[value_id]) == digit || return false
     end
 
     for node_id in 2:length(pool.nodes)
@@ -138,6 +222,11 @@ function pseq_check_invariants(pool::PSeqPool{T}) where {T}
         node.depth == parent.depth + 1 || return false
         node.total == pseq_add_total(T, parent.total, value) || return false
         get(pool.links, PSeqLink(node.parent_id, node.value_id), 0) == node_id || return false
+        if value >= one(T) && value <= length(pool.small_links)
+            digit = Int(value)
+            (@inbounds pool.small_value_ids[digit]) == node.value_id || return false
+            (@inbounds pool.small_links[digit][node.parent_id]) == node_id || return false
+        end
     end
     return true
 end
