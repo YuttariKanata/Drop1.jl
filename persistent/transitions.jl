@@ -46,7 +46,7 @@ function pseq_transitions(weights::Vector{T}, total_weight::T,
                 for child_digit in one_value:current_weight
                     remainder = current_weight - child_digit
                     largest_bit = remainder > zero_value ? 1 : 0
-                    next_sequence_id = pseq_append!(pool, child_id, child_digit)
+                    next_sequence_id = pseq_append_digit!(pool, child_id, child_digit)
 
                     for boundary_bit in 0:largest_bit
                         binomial_u = remainder - convert(T, boundary_bit)
@@ -71,7 +71,7 @@ function pseq_transitions(weights::Vector{T}, total_weight::T,
                         for child_digit in one_value:following_odd_weight
                             remainder = following_odd_weight - child_digit
                             largest_bit = remainder > zero_value ? 1 : 0
-                            next_sequence_id = pseq_append!(pool, child_id, child_digit)
+                            next_sequence_id = pseq_append_digit!(pool, child_id, child_digit)
 
                             for boundary_bit in 0:largest_bit
                                 binomial_u = remainder - convert(T, boundary_bit)
@@ -102,7 +102,7 @@ function pseq_transitions(weights::Vector{T}, total_weight::T,
                 for child_digit in one_value:current_weight
                     remainder = current_weight - child_digit
                     largest_bit = (previous_bit == 0x01 || remainder == zero_value) ? 0 : 1
-                    next_sequence_id = pseq_append!(pool, child_id, child_digit)
+                    next_sequence_id = pseq_append_digit!(pool, child_id, child_digit)
 
                     for boundary_bit in 0:largest_bit
                         sign = boundary_bit == 0 ? 1 : -1
