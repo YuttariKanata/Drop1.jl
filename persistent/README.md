@@ -47,3 +47,26 @@ For a smaller input, `prof()` and `alloc_prof()` warm up automatically.
 Run these helpers in the integrated VS Code Julia REPL. The `@profview` and
 `@profview_allocs` macros are supplied by the VS Code Julia extension; they
 are not standalone Julia or PProf macros.
+
+## Coefficient arithmetic
+
+The public API defaults to an Int128 coefficient engine. All intermediate
+transition, memo, and output-accumulation dictionaries store Int128 values, so
+the common path avoids BigInt allocation and GMP operations.
+
+If a binomial coefficient, product, or accumulated coefficient exceeds the
+Int128 range, the attempt raises OverflowError internally and the public API
+restarts the computation with BigInt. This keeps the result exact without
+imposing a coefficient-size limit. The returned public result remains
+Dict{Tuple,BigInt} in either mode.
+
+For diagnosis and benchmarking, the backend can be selected explicitly:
+
+```julia
+drop1_persistent(index; coefficient_backend=:int128)
+drop1_persistent(index; coefficient_backend=:bigint)
+drop1_persistent(index; with_stats=true) # reports the selected backend
+```
+
+The explicit Int128 mode throws on overflow; the default :auto mode performs
+the exact BigInt retry.
