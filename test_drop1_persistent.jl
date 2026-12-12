@@ -131,6 +131,14 @@ end
     @test target[2] == -7
 
     @test_throws OverflowError pseq_gamma_binomial!(kernel, 1000, 1000)
+    @test_throws OverflowError pseq_accumulate_product!(
+        target, 3, typemax(Int128), Int128(2), 1,
+    )
+    @test !haskey(target, 3)
+
+    pseq_accumulate_owned!(target, 4, typemax(Int128))
+    @test_throws OverflowError pseq_accumulate_signed!(target, 4, Int128(1), 1)
+    @test target[4] == typemax(Int128)
 end
 
 @testset "Coefficient backend equivalence" begin
