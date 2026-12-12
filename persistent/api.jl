@@ -1,6 +1,10 @@
 function drop1_persistent_from_c(c; with_stats::Bool=false)
     weights = pseq_validate_c(c)
-    pool = PSeqPool{eltype(weights)}()
+    small_value_limit = Int(min(maximum(weights), 16))
+    pool = PSeqPool{eltype(weights)}(;
+        small_value_limit,
+        collect_stats=with_stats,
+    )
     root_id = pseq_intern_sequence!(pool, weights)
     kernel = PSeqKernel(eltype(weights))
     result_ids, state_count = pseq_solve(root_id, pool, kernel)
