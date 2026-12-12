@@ -111,6 +111,46 @@ end
     @test kernel.big_binomial_fallbacks == 1
 end
 
+@testset "Int128 coefficient fast path" begin
+    kernel = PSeqKernel(Int, Int128)
+    @test typeof(kernel.binomial_cache) == Dict{Tuple{Int64,Int64},Int128}
+
+    factor = pseq_gamma_binomial!(kernel, 33, 34)
+    @test factor == Int128(binomial(big(67), big(33)))
+    @test length(kernel.binomial_cache) == 1
+
+    target = Dict{Int,Int128}()
+    pseq_accumulate_product!(target, 1, Int128(7), factor, 1)
+    @test target[1] == 7 * factor
+    pseq_accumulate_product!(target, 1, Int128(7), factor, -1)
+    @test target[1] == 0
+
+    pseq_accumulate_signed!(target, 2, Int128(12), -1)
+    @test target[2] == -12
+    pseq_accumulate_borrowed!(target, 2, Int128(5))
+    @test target[2] == -7
+
+    @test_throws OverflowError pseq_gamma_binomial!(kernel, 1000, 1000)
+end
+
+@testset "Coefficient backend equivalence" begin
+    cases = (
+        (1, 1),
+        (2, 2),
+        (2, 3),
+        (2, 2, 2, 2),
+        (1, 2, 2, 3, 5, 4, 3, 2),
+    )
+    for c in cases
+        fast = drop1_persistent_from_c(c; coefficient_backend=:int128)
+        exact = drop1_persistent_from_c(c; coefficient_backend=:bigint)
+        @test fast == exact
+    end
+
+    _, stats = drop1_persistent_from_c((2, 2, 2, 2); with_stats=true)
+    @test stats.coefficient_backend == :int128
+end
+
 @testset "Input integer normalization" begin
     small = pseq_validate_c((big(257), big(1)))
     @test eltype(small) == Int
