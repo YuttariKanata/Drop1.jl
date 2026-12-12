@@ -1,6 +1,8 @@
 using Test
 
-include(joinpath(@__DIR__, "drop1_persistent.jl"))
+if !isdefined(@__MODULE__, :PSeqPool)
+    include(joinpath(@__DIR__, "drop1_persistent.jl"))
+end
 
 @testset "Persistent Drop1 stress cases" begin
     # The explicit output itself is large; this is an output-cardinality test.
