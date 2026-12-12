@@ -147,15 +147,15 @@ function pseq_collect_positive(values, label::AbstractString)
     isempty(raw) && throw(ArgumentError("$label must not be empty"))
 
     total = BigInt(0)
-    has_bigint = false
     for value in raw
         value isa Integer || throw(ArgumentError("$label entries must be integers"))
         value > 0 || throw(ArgumentError("$label entries must be positive"))
         total += BigInt(value)
-        has_bigint |= value isa BigInt
     end
 
-    T = has_bigint || total > typemax(Int) ? BigInt : Int
+    # The internal storage type depends on the magnitude, not the input wrapper.
+    # Small BigInt inputs therefore use the fast native-Int path.
+    T = total <= typemax(Int) ? Int : BigInt
     converted = Vector{T}(undef, length(raw))
     for i in eachindex(raw)
         converted[i] = convert(T, raw[i])
