@@ -7,7 +7,7 @@ mutable struct PSeqSolveFrame
     result::Dict{Int,BigInt}
 end
 
-function pseq_start_frame(state_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel{T}) where {T}
+function pseq_start_frame(state_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) where {T}
     node = @inbounds pool.nodes[state_id]
     weights = Vector{T}(undef, node.depth)
     position = node.depth
@@ -24,7 +24,7 @@ function pseq_start_frame(state_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel{T
     return PSeqSolveFrame(state_id, edges, 0, false, nothing, Dict{Int,BigInt}())
 end
 
-function pseq_solve(root_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel{T}) where {T}
+function pseq_solve(root_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) where {T}
     memo = Dict{Int,Dict{Int,BigInt}}()
     memo[PSEQ_EMPTY_ID] = Dict{Int,BigInt}(PSEQ_EMPTY_ID => big(1))
     root_id == PSEQ_EMPTY_ID && return memo[root_id], length(memo)
