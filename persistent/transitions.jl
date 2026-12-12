@@ -1,5 +1,5 @@
 function pseq_transitions(weights::Vector{T}, total_weight::T,
-                          pool::PSeqPool{T}, kernel::PSeqKernel{T}) where {T<:Integer}
+                          pool::PSeqPool{T}, kernel::PSeqKernel) where {T<:Integer}
     position_count = length(weights)
     layers = [Dict{PSeqStateKey,BigInt}() for _ in 1:4]
     layers[1][PSeqStateKey(PSEQ_EMPTY_ID, 0x00)] = big(1)
