@@ -15,6 +15,7 @@ weight fits. This avoids unnecessarily specializing the entire solver on
 Binomial arguments fitting Int64 use the native-key cache; larger arguments
 are evaluated exactly without inserting mutable BigInt keys into a Dict. Cache
 values use the selected coefficient type.
+
 - `transitions.jl`: generation and aggregation of one-step Drop1 transitions.
 - `solver.jl`: explicit-stack memoized evaluation (no recursive Julia calls).
 - `api.jl`: public entry points and optional statistics.
