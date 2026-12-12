@@ -1,9 +1,9 @@
 function pseq_transitions(weights::Vector{T}, total_weight::T,
-                          pool::PSeqPool{T}, kernel::PSeqKernel) where {T<:Integer}
+                          pool::PSeqPool{T}, kernel::PSeqKernel{C}) where {T<:Integer,C<:Integer}
     position_count = length(weights)
-    layers = [Dict{PSeqStateKey,BigInt}() for _ in 1:4]
-    layers[1][PSeqStateKey(PSEQ_EMPTY_ID, 0x00)] = big(1)
-    edges = Dict{PSeqEdgeKey,BigInt}()
+    layers = [Dict{PSeqStateKey,C}() for _ in 1:4]
+    layers[1][PSeqStateKey(PSEQ_EMPTY_ID, 0x00)] = one(C)
+    edges = Dict{PSeqEdgeKey,C}()
     one_value = one(T)
     zero_value = zero(T)
 
@@ -60,8 +60,7 @@ function pseq_transitions(weights::Vector{T}, total_weight::T,
                 if step + 1 < position_count
                     odd_domino_u = current_weight - one_value
                     odd_factor = pseq_gamma_binomial!(kernel, gap, odd_domino_u)
-                    odd_domino_coefficient = BigInt(0)
-                    InPlace.mul!(odd_domino_coefficient, coefficient, odd_factor)
+                    odd_domino_coefficient = pseq_coefficient_product!(kernel, coefficient, odd_factor)
 
                     if step + 2 < position_count
                         even_domino_u = weights[step+2] - one_value
