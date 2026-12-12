@@ -64,6 +64,39 @@ end
     @test pseq_check_invariants(pool)
 end
 
+@testset "Binomial cache representation and exactness" begin
+    kernel = PSeqKernel(Int)
+    @test typeof(kernel.binomial_cache) == Dict{Tuple{Int64,Int64},BigInt}
+
+    # The coefficient itself exceeds Int64, although both arguments fit.
+    coefficient = pseq_gamma_binomial!(kernel, 33, 34)
+    @test coefficient == binomial(big(67), big(33))
+    @test coefficient > typemax(Int64)
+    @test length(kernel.binomial_cache) == 1
+
+    # BigInt arguments that fit Int64 reuse the native cache.
+    @test pseq_gamma_binomial!(kernel, big(33), big(34)) == coefficient
+    @test length(kernel.binomial_cache) == 1
+    @test kernel.big_binomial_fallbacks == 0
+
+    # Truly out-of-range arguments use exact uncached BigInt arithmetic.
+    large_gap = big(1) << 80
+    @test pseq_gamma_binomial!(kernel, large_gap, big(1)) == large_gap + 1
+    @test length(kernel.binomial_cache) == 1
+    @test kernel.big_binomial_fallbacks == 1
+end
+
+@testset "Input integer normalization" begin
+    small = pseq_validate_c((big(257), big(1)))
+    @test eltype(small) == Int
+    @test small == [257, 1]
+
+    large_first = big(typemax(Int)) + 1
+    large = pseq_validate_c((large_first, big(1)))
+    @test eltype(large) == BigInt
+    @test large[1] == large_first
+end
+
 @testset "Known Drop1 expansions" begin
     known = (
         ((1, 1), Dict{Tuple,BigInt}((2,) => big(1))),
