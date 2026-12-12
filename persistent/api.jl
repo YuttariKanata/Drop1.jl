@@ -19,6 +19,7 @@ function drop1_persistent_from_c(c; with_stats::Bool=false)
         sequence_intern_hits=pool.link_hits,
         sequence_intern_misses=pool.link_misses,
         binomial_cache_entries=length(kernel.binomial_cache),
+        big_binomial_fallbacks=kernel.big_binomial_fallbacks,
         output_terms=length(result),
         max_output_depth=foldl(max, (length(word) for word in keys(result)); init=0),
         output_weight_check=all(word -> sum(word) == sum(weights), keys(result)),
