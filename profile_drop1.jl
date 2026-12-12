@@ -7,8 +7,8 @@
 #   include("profile_drop1.jl")
 #   prof()                           # CPU flame graph, baseline index
 #   alloc_prof()                     # allocation flame graph
-#   prof_stress(warmup=false)        # CPU flame graph for index (1,3)^8
-#   alloc_prof_stress(warmup=false)  # allocation flame graph for index (1,3)^8
+#   prof_stress(warmup=false)        # CPU flame graph for index (1,3)^7
+#   alloc_prof_stress(warmup=false)  # allocation flame graph for index (1,3)^7
 #
 # For a fresh Julia session, use warmup=true (the default for prof/alloc_prof)
 # to keep compilation out of the profile. The stress case is expensive, so its
@@ -24,9 +24,9 @@ drop1_profile_default_index() =
     (3, 1, 4, 1, 1, 1, 1, 5, 1, 1, 3)
 
 drop1_profile_stress_index() =
-    ntuple(i -> isodd(i) ? 1 : 3, 16)
+    ntuple(i -> isodd(i) ? 1 : 3, 14)
 
-drop1_profile_stress_c() = ntuple(_ -> 2, 16)
+drop1_profile_stress_c() = ntuple(_ -> 2, 14)
 
 function prepare_prof!(; index=drop1_profile_default_index())
     drop1_persistent(index)
