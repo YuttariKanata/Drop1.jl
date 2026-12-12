@@ -64,6 +64,24 @@ end
     @test pseq_check_invariants(pool)
 end
 
+@testset "Direct-index sequence append caches" begin
+    pool = PSeqPool{Int}(; small_value_limit=2, collect_stats=true)
+    root = PSEQ_EMPTY_ID
+
+    first_id = pseq_append_digit!(pool, root, 2)
+    @test pseq_append_digit!(pool, root, 2) == first_id
+    @test pseq_append!(pool, root, 2) == first_id
+
+    # Values outside the small cache retain the generic Dict path.
+    large_id = pseq_append_digit!(pool, root, 300)
+    @test pseq_append_digit!(pool, root, 300) == large_id
+    @test pseq_materialize_tuple(pool, first_id) == (2,)
+    @test pseq_materialize_tuple(pool, large_id) == (300,)
+    @test pool.value_hits == 1
+    @test pool.link_hits == 3
+    @test pseq_check_invariants(pool)
+end
+
 @testset "Binomial cache representation and exactness" begin
     kernel = PSeqKernel(Int)
     @test typeof(kernel.binomial_cache) == Dict{Tuple{Int64,Int64},BigInt}
