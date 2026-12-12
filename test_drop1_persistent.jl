@@ -74,6 +74,13 @@ end
     @test coefficient > typemax(Int64)
     @test length(kernel.binomial_cache) == 1
 
+    # Cached BigInt factors are borrowed read-only by fused accumulation.
+    factor_snapshot = deepcopy(coefficient)
+    target = Dict{Int,BigInt}()
+    pseq_accumulate_product!(target, 1, big(7), coefficient, 1)
+    @test target[1] == 7 * coefficient
+    @test coefficient == factor_snapshot
+
     # BigInt arguments that fit Int64 reuse the native cache.
     @test pseq_gamma_binomial!(kernel, big(33), big(34)) == coefficient
     @test length(kernel.binomial_cache) == 1
