@@ -1,13 +1,14 @@
-mutable struct PSeqSolveFrame
+mutable struct PSeqSolveFrame{C<:Integer}
     state_id::Int
-    edges::Dict{PSeqEdgeKey,BigInt}
+    edges::Dict{PSeqEdgeKey,C}
     iterator_state::Int
     started::Bool
-    current_edge::Union{Nothing,Pair{PSeqEdgeKey,BigInt}}
-    result::Dict{Int,BigInt}
+    current_edge::Union{Nothing,Pair{PSeqEdgeKey,C}}
+    result::Dict{Int,C}
 end
 
-function pseq_start_frame(state_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) where {T}
+function pseq_start_frame(state_id::Int, pool::PSeqPool{T},
+                          kernel::PSeqKernel{C}) where {T,C}
     node = @inbounds pool.nodes[state_id]
     weights = Vector{T}(undef, node.depth)
     position = node.depth
@@ -21,15 +22,18 @@ function pseq_start_frame(state_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) 
     end
 
     edges = pseq_transitions(weights, node.total, pool, kernel)
-    return PSeqSolveFrame(state_id, edges, 0, false, nothing, Dict{Int,BigInt}())
+    return PSeqSolveFrame{C}(
+        state_id, edges, 0, false, nothing, Dict{Int,C}()
+    )
 end
 
-function pseq_solve(root_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) where {T}
-    memo = Dict{Int,Dict{Int,BigInt}}()
-    memo[PSEQ_EMPTY_ID] = Dict{Int,BigInt}(PSEQ_EMPTY_ID => big(1))
+function pseq_solve(root_id::Int, pool::PSeqPool{T},
+                    kernel::PSeqKernel{C}) where {T,C}
+    memo = Dict{Int,Dict{Int,C}}()
+    memo[PSEQ_EMPTY_ID] = Dict{Int,C}(PSEQ_EMPTY_ID => one(C))
     root_id == PSEQ_EMPTY_ID && return memo[root_id], length(memo)
 
-    stack = PSeqSolveFrame[pseq_start_frame(root_id, pool, kernel)]
+    stack = PSeqSolveFrame{C}[pseq_start_frame(root_id, pool, kernel)]
     active = Set{Int}((root_id,))
 
     while !isempty(stack)
@@ -49,7 +53,7 @@ function pseq_solve(root_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) where {
             frame.started = true
         end
 
-        edge_pair = frame.current_edge::Pair{PSeqEdgeKey,BigInt}
+        edge_pair = frame.current_edge::Pair{PSeqEdgeKey,C}
         edge_key = edge_pair.first
         child_id = edge_key.child_id
 
@@ -80,12 +84,13 @@ function pseq_solve(root_id::Int, pool::PSeqPool{T}, kernel::PSeqKernel) where {
     return memo[root_id], length(memo)
 end
 
-function pseq_materialize_result(pool::PSeqPool, result_ids::Dict{Int,BigInt})
+function pseq_materialize_result(pool::PSeqPool,
+                                 result_ids::Dict{Int,C}) where {C<:Integer}
     result = Dict{Tuple,BigInt}()
     sizehint!(result, length(result_ids))
     for (word_id, coefficient) in result_ids
         word = pseq_materialize_tuple(pool, word_id)
-        result[word] = coefficient
+        result[word] = pseq_output_coefficient(C, coefficient)
     end
     return result
 end
