@@ -8,6 +8,8 @@ end
 PSeqKernel(::Type{T}) where {T<:Integer} =
     PSeqKernel(Dict{Tuple{Int64,Int64},BigInt}(), 0)
 
+# The returned cached BigInt is shared and must be treated as read-only.
+# Accumulation helpers may read it as a factor, but never use it as the destination.
 @inline function pseq_gamma_binomial!(kernel::PSeqKernel,
                                       gap::Integer, u::Integer)::BigInt
     (gap >= 0 && u >= 0) ||
