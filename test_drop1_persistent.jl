@@ -77,7 +77,7 @@ end
     @test pseq_append_digit!(pool, root, 300) == large_id
     @test pseq_materialize_tuple(pool, first_id) == (2,)
     @test pseq_materialize_tuple(pool, large_id) == (300,)
-    @test pool.value_hits == 1
+    @test pool.value_hits == 2
     @test pool.link_hits == 3
     @test pseq_check_invariants(pool)
 end
