@@ -1,6 +1,7 @@
 using Printf
+import InPlace
 
-global DROP1VER::Int = 2
+global DROP1VER::Int = 3
 
 const EdgeKey = Tuple{Tuple,Int}
 const OddOption = NTuple{4,Int}   # (child_digit, boundary_bit, binomial_u, sign)
@@ -90,21 +91,49 @@ function build_kernel(maximum_weight::Int)
         binomial_table[gap+1, u+1] = binomial(big(gap + u), gap)
     end
 
-    return PackedKernel(odd_options, even_options_if_zero,
-                        even_options_if_one, binomial_table)
+    return PackedKernel(odd_options, even_options_if_zero, even_options_if_one, binomial_table)
 end
 
-@inline function add_coefficient!(coefficients::Dict{K,BigInt}, key::K,
-                                  value::BigInt) where {K}
-    if haskey(coefficients, key)
-        coefficients[key] += value
+@inline function add_coefficient!(coefficients::Dict{K,BigInt}, key::K, value::BigInt)::Nothing where {K}
+    old_value = get(coefficients, key, nothing)
+
+    if isnothing(old_value)
+        coefficients[key] = deepcopy(value)
     else
-        coefficients[key] = value
+        InPlace.add!(old_value, old_value, value)
     end
+
     return nothing
 end
 
-function remove_zero_coefficients!(coefficients::Dict{K,BigInt}) where {K}
+# Ownership transfer:
+# value must be a fresh BigInt that is not stored elsewhere.
+# The caller must not use or mutate value after this call.
+@inline function add_coefficient_owned!(coefficients::Dict{K,BigInt}, key::K, value::BigInt)::Nothing where {K}
+    accumulator = get(coefficients, key, nothing)
+
+    if accumulator === nothing
+        coefficients[key] = value
+    else
+        InPlace.add!(accumulator, accumulator, value)
+    end
+
+    return nothing
+end
+
+@inline function add_product_coefficient!(coefficients::Dict{K,BigInt}, key::K, x::BigInt, y::BigInt)::Nothing where {K}
+    accumulator = get(coefficients, key, nothing)
+
+    if accumulator === nothing
+        coefficients[key] = x * y
+    else
+        InPlace.addmul!(accumulator, x, y)
+    end
+
+    return nothing
+end
+
+function remove_zero_coefficients!(coefficients::Dict{K,BigInt})::Dict{K,BigInt} where {K}
     filter!(pair -> !iszero(pair.second), coefficients)
     return coefficients
 end
@@ -169,42 +198,34 @@ function packed_transitions(weights::Tuple, kernel::PackedKernel)
                 end
 
                 # Retain the current odd position.
-                for (child_digit, boundary_bit, binomial_u, sign) in
-                    kernel.odd_options[current_weight]
+                for (child_digit, boundary_bit, binomial_u, sign) in kernel.odd_options[current_weight]
                     next_child_code = child_code * base + UInt128(child_digit)
                     next_state_key = (next_child_code << 1) | UInt128(boundary_bit)
-                    next_coefficient = coefficient * sign *
-                        kernel.binomial_table[gap+1, binomial_u+1]
-                    add_coefficient!(layers[mod(step+1, 4)+1],
-                                     next_state_key, next_coefficient)
+                    next_coefficient = coefficient * sign * kernel.binomial_table[gap+1, binomial_u+1]
+                    add_coefficient_owned!(layers[mod(step+1, 4)+1], next_state_key, next_coefficient)
                 end
 
                 # Remove the current odd and the following even position.
                 if step + 1 < position_count
                     odd_domino_u = current_weight - 1
-                    odd_domino_coefficient = coefficient *
-                        kernel.binomial_table[gap+1, odd_domino_u+1]
+                    odd_domino_coefficient = coefficient * kernel.binomial_table[gap+1, odd_domino_u+1]
 
                     if step + 2 < position_count
                         even_domino_u = weights[step+2] - 1
                         following_odd_weight = weights[step+3]
 
                         # The odd position after the domino is retained.
-                        for (child_digit, boundary_bit, binomial_u, sign) in
-                            kernel.odd_options[following_odd_weight]
+                        for (child_digit, boundary_bit, binomial_u, sign) in kernel.odd_options[following_odd_weight]
                             next_child_code = child_code * base + UInt128(child_digit)
                             next_state_key = (next_child_code << 1) | UInt128(boundary_bit)
-                            next_coefficient = odd_domino_coefficient *
-                                kernel.binomial_table[even_domino_u+1, binomial_u+1] * sign
-                            add_coefficient!(layers[mod(step+3, 4)+1],
-                                             next_state_key, next_coefficient)
+                            next_coefficient = odd_domino_coefficient * kernel.binomial_table[even_domino_u+1, binomial_u+1] * sign
+                            add_coefficient_owned!(layers[mod(step+3, 4)+1], next_state_key, next_coefficient)
                         end
                     else
                         # The domino is the final pair.
                         child, child_sum, _ = unpack_child(child_code, base)
                         final_weight = total_weight - child_sum
-                        add_coefficient!(edges, (child, final_weight),
-                                         odd_domino_coefficient)
+                        add_coefficient_owned!(edges, (child, final_weight), odd_domino_coefficient)
                     end
                 end
             end
@@ -224,7 +245,8 @@ function packed_transitions(weights::Tuple, kernel::PackedKernel)
                 for (child_digit, boundary_bit, sign) in options
                     next_child_code = child_code * base + UInt128(child_digit)
                     next_state_key = (next_child_code << 1) | UInt128(boundary_bit)
-                    add_coefficient!(layers[mod(step+1, 4)+1], next_state_key, coefficient * sign)
+                    next_coefficient = coefficient * sign
+                    add_coefficient_owned!(layers[mod(step+1, 4)+1], next_state_key, next_coefficient)
                 end
 
                 # Remove the current even and the following odd position.
@@ -232,8 +254,8 @@ function packed_transitions(weights::Tuple, kernel::PackedKernel)
                     even_domino_u = current_weight - 1
                     odd_domino_u = weights[step+2] - 1
                     factor = kernel.binomial_table[even_domino_u+1, odd_domino_u+1]
-                    add_coefficient!(layers[mod(step+2, 4)+1], state_key,
-                                     -coefficient * factor)
+                    next_coefficient = -coefficient * factor
+                    add_coefficient_owned!(layers[mod(step+2, 4)+1], state_key, next_coefficient)
                 end
             end
         end
@@ -264,7 +286,7 @@ function solve_recursive(weights::Tuple,
 
         for (child_word, child_coefficient) in child_result
             output_word = (child_word..., final_weight)
-            add_coefficient!(result, output_word, edge_coefficient * child_coefficient)
+            add_product_coefficient!(result, output_word, edge_coefficient, child_coefficient)
         end
     end
 

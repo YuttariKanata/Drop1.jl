@@ -163,7 +163,6 @@ function append_benchmark_record!(report)
         println(io, "- Median allocated memory: $(mib_string(fixed_stats.memory))")
         println(io, "- Median allocations: $(fixed_stats.allocations)")
         println(io, "- Median GC time: $(seconds_string(fixed_stats.gc_time)) ($(gc_percent_string(fixed_stats)))")
-        println(io)
     end
 
     return path
