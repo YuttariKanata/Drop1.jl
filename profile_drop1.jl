@@ -24,9 +24,9 @@ drop1_profile_default_index() =
     (3, 1, 4, 1, 1, 1, 1, 5, 1, 1, 3)
 
 drop1_profile_stress_index() =
-    ntuple(i -> isodd(i) ? 1 : 3, 16)
+    ntuple(i -> isodd(i) ? 1 : 3, 14)
 
-drop1_profile_stress_c() = ntuple(_ -> 2, 16)
+drop1_profile_stress_c() = ntuple(_ -> 2, 14)
 
 function prepare_prof!(; index=drop1_profile_default_index())
     drop1_persistent(index)
