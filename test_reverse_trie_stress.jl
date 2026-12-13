@@ -14,6 +14,7 @@ end
     @test all(word -> sum(word) == 26, keys(many_terms))
     @test all(word -> all(>=(2), word), keys(many_terms))
     @test many_stats.solver_backend == :reverse_trie
+    @test many_stats.coefficient_backend == :int128
 
     coefficient_index = ntuple(i -> isodd(i) ? 1 : 3, 16)
     all_twos = ntuple(_ -> 2, 16)
@@ -27,6 +28,7 @@ end
     @test expansion[all_twos] == big(19_391_512_145)
     @test all(word -> sum(word) == 32, keys(expansion))
     @test coefficient_stats.solver_backend == :reverse_trie
+    @test coefficient_stats.coefficient_backend == :int128
     @test coefficient_stats.output_terms == 588_088
 
     println("\n(c=(13,13)) reverse-trie stats: ", many_stats)
