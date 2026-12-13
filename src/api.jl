@@ -152,6 +152,11 @@ function drop1_coefficient_from_c(
     term;
     coefficient_backend::Symbol=:auto,
 )
+    coefficient_backend in (:auto, :int128, :bigint) ||
+        throw(ArgumentError(
+            "coefficient_backend must be :auto, :int128, or :bigint",
+        ))
+
     weights = pseq_validate_c(c)
     raw_term = pseq_collect_positive(term, "term")
     all(value -> value >= 2, raw_term) ||
@@ -168,10 +173,6 @@ function drop1_coefficient_from_c(
         return pseq_target_coefficient(weights, target, BigInt)
     elseif coefficient_backend === :int128
         return pseq_target_coefficient(weights, target, Int128)
-    elseif coefficient_backend !== :auto
-        throw(ArgumentError(
-            "coefficient_backend must be :auto, :int128, or :bigint",
-        ))
     end
 
     try

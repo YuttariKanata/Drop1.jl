@@ -77,7 +77,6 @@ end
 end
 
 @testset "Target-only coefficient API" begin
-    expected = Dict{Tuple,BigInt}((4,) => big(1), (2, 2) => big(-1))
     @test drop1_coefficient((1, 3), (4,)) == big(1)
     @test drop1_coefficient((1, 3), (2, 2)) == big(-1)
     @test drop1_coefficient_from_c((2, 2), (4,)) == big(1)
@@ -91,6 +90,9 @@ end
     @test_throws ArgumentError drop1_coefficient((1, 3), (1, 3))
     @test_throws ArgumentError drop1_coefficient((1, 3), (0, 4))
     @test_throws ArgumentError drop1_coefficient((1, 3), (4,); coefficient_backend=:unknown)
+    @test_throws ArgumentError drop1_coefficient(
+        (1, 3), (3,); coefficient_backend=:unknown,
+    )
 
     cases = (
         (1, 1),
@@ -576,4 +578,4 @@ end
     end
 end
 
-println("\nAll persistent Drop1 tests passed.")
+println("\nAll Drop1 tests passed.")
