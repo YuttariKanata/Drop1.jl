@@ -18,6 +18,15 @@ struct PSeqAutomatonEdge{C<:Integer}
     coefficient::C
 end
 
+# Compact CSR edge used by the SPA determinizer. During direct NFA construction,
+# label_slot temporarily stores the pool's value ID; it is remapped to a dense
+# label slot once all reachable transitions have been collected.
+struct PSeqSPACsrEdge{C<:Integer}
+    label_slot::Int
+    child_slot::Int
+    coefficient::C
+end
+
 struct PSeqWeightedStateKey{C<:Integer}
     entries::Vector{Pair{Int,C}}
     fingerprint::UInt
@@ -192,6 +201,94 @@ function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
     return graph, length(graph), transition_edges
 end
 
+# Build the NFA directly into CSR storage. Unlike
+# pseq_build_state_automaton, this path never creates a Dict of per-state
+# outgoing vectors and never needs a second graph-to-CSR conversion.
+function pseq_build_state_automaton_csr(
+    root_id::Int,
+    pool::PSeqPool{T},
+    kernel::PSeqKernel{C},
+) where {T,C}
+    state_slots = Dict{Int,Int}(root_id => 1)
+    state_ids = Int[root_id]
+    offsets = Int[1]
+    edges = PSeqSPACsrEdge{C}[]
+    label_ids = Int[]
+    label_seen = zeros(UInt8, length(pool.values))
+
+    transition_workspace = PSeqTransitionWorkspace(C)
+    weights_buffer = T[]
+    cursor = 1
+
+    while cursor <= length(state_ids)
+        state_id = @inbounds state_ids[cursor]
+
+        if state_id != PSEQ_EMPTY_ID
+            state_node = @inbounds pool.nodes[state_id]
+            pseq_state_weights!(weights_buffer, pool, state_id)
+            transitions = pseq_transitions!(
+                transition_workspace, weights_buffer, state_node.total, pool, kernel,
+            )
+
+            if length(label_seen) < length(pool.values)
+                old_length = length(label_seen)
+                resize!(label_seen, length(pool.values))
+                fill!(@view(label_seen[old_length+1:end]), 0x00)
+            end
+
+            for (edge_key, coefficient) in transitions
+                child_id = edge_key.child_id
+                child_total = (@inbounds pool.nodes[child_id]).total
+                child_total < state_node.total ||
+                    error("automaton transition did not decrease the state measure")
+
+                final_weight = @inbounds pool.values[edge_key.final_value_id]
+                final_weight >= 2 ||
+                    error("Drop1 produced a forbidden b_$final_weight term")
+
+                child_slot = get(state_slots, child_id, 0)
+                if child_slot == 0
+                    child_slot = length(state_ids) + 1
+                    state_slots[child_id] = child_slot
+                    push!(state_ids, child_id)
+                end
+
+                label_id = edge_key.final_value_id
+                if label_seen[label_id] == 0x00
+                    label_seen[label_id] = 0x01
+                    push!(label_ids, label_id)
+                end
+
+                # The first field is remapped from value ID to compact label
+                # slot after the traversal has discovered every used label.
+                push!(edges, PSeqSPACsrEdge{C}(
+                    label_id, child_slot, coefficient,
+                ))
+            end
+        end
+
+        push!(offsets, length(edges) + 1)
+        cursor += 1
+    end
+
+    sort!(label_ids)
+    label_slots = zeros(Int, length(pool.values))
+    for (slot, label_id) in enumerate(label_ids)
+        label_slots[label_id] = slot
+    end
+
+    @inbounds for i in eachindex(edges)
+        edge = edges[i]
+        edges[i] = PSeqSPACsrEdge{C}(
+            label_slots[edge.label_slot], edge.child_slot, edge.coefficient,
+        )
+    end
+
+    terminal_slot = get(state_slots, PSEQ_EMPTY_ID, 0)
+    return label_ids, offsets, edges, 1, terminal_slot,
+           length(state_ids), length(edges)
+end
+
 struct PSeqTrieBranch{C<:Integer}
     label_id::Int
     scale::C
@@ -364,15 +461,29 @@ function pseq_reverse_trie_solve(
     determinize_backend::Symbol=:spa,
     minimize_trie::Bool=true,
 ) where {T,C}
-    graph, state_count, transition_edges =
-        pseq_build_state_automaton(root_id, pool, kernel)
+    if determinize_backend === :spa
+        label_ids, offsets, automaton_edges, root_slot, terminal_slot,
+        state_count, transition_edges =
+            pseq_build_state_automaton_csr(root_id, pool, kernel)
 
-    nodes, root_trie_id, root_scale, trie_edges_before, max_width, determinize_stats =
-        pseq_weighted_determinize(
-            graph, root_id, C;
-            backend=determinize_backend,
+        nodes, root_trie_id, root_scale, trie_edges_before, max_width,
+        determinize_stats = pseq_weighted_determinize_spa(
+            label_ids, offsets, automaton_edges, root_slot, terminal_slot, C;
             with_backend_stats=true,
         )
+    elseif determinize_backend === :dict
+        graph, state_count, transition_edges =
+            pseq_build_state_automaton(root_id, pool, kernel)
+
+        nodes, root_trie_id, root_scale, trie_edges_before, max_width,
+        determinize_stats = pseq_weighted_determinize(
+            graph, root_id, C;
+            backend=:dict,
+            with_backend_stats=true,
+        )
+    else
+        throw(ArgumentError("determinize backend must be :spa or :dict"))
+    end
 
     trie_states_before = length(nodes)
     if minimize_trie
