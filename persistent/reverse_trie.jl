@@ -58,7 +58,7 @@ end
 @inline pseq_coeff_add(::Type{BigInt}, x::BigInt, y::BigInt) = x + y
 
 @inline pseq_coeff_mul(::Type{Int128}, x::Int128, y::Int128) =
-    Base.Checked.checked_mul(x, y)
+    pseq_checked_mul_int128(x, y)
 @inline pseq_coeff_mul(::Type{BigInt}, x::BigInt, y::BigInt) = x * y
 
 @inline pseq_coeff_sub(::Type{Int128}, x::Int128, y::Int128) =
