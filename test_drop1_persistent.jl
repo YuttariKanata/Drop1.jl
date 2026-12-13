@@ -1,4 +1,5 @@
 using Test
+using Random
 
 if !isdefined(@__MODULE__, :PSeqPool)
     include(joinpath(@__DIR__, "drop1_persistent.jl"))
@@ -217,6 +218,58 @@ end
     pseq_accumulate_owned!(target, 4, typemax(Int128))
     @test_throws OverflowError pseq_accumulate_signed!(target, 4, Int128(1), 1)
     @test target[4] == typemax(Int128)
+end
+
+@testset "Exact fast Int128 multiplication" begin
+    edge_values = Int128[
+        0, 1, -1, 2, -2,
+        typemax(Int128), typemin(Int128),
+        typemax(Int128) - 1, typemin(Int128) + 1,
+        Int128(1) << 126, -(Int128(1) << 126),
+        Int128(1) << 64, -(Int128(1) << 64),
+        Int128(1) << 63, -(Int128(1) << 63),
+    ]
+
+    function check_int128_product(x::Int128, y::Int128)
+        exact = BigInt(x) * BigInt(y)
+        fits = BigInt(typemin(Int128)) <= exact <= BigInt(typemax(Int128))
+        if fits
+            expected = Int128(exact)
+            @test pseq_checked_mul_int128(x, y) == expected
+            @test pseq_checked_mul_int128(x, y) == Base.Checked.checked_mul(x, y)
+        else
+            @test_throws OverflowError pseq_checked_mul_int128(x, y)
+            @test_throws OverflowError Base.Checked.checked_mul(x, y)
+        end
+    end
+
+    for x in edge_values, y in edge_values
+        check_int128_product(x, y)
+    end
+
+    rng = MersenneTwister(0xD09F_1280)
+    for _ in 1:4096
+        x = reinterpret(Int128,
+            (UInt128(rand(rng, UInt64)) << 64) | UInt128(rand(rng, UInt64)))
+        y = reinterpret(Int128,
+            (UInt128(rand(rng, UInt64)) << 64) | UInt128(rand(rng, UInt64)))
+        check_int128_product(x, y)
+    end
+
+    # Random products with roughly 80-bit and 32-bit magnitudes exercise
+    # successful products well above the native 64-bit range.
+    for _ in 1:1024
+        xmag = (UInt128(rand(rng, UInt16())) << 64) | UInt128(rand(rng, UInt64))
+        ymag = UInt128(rand(rng, UInt32()))
+        x = Int128(xmag)
+        y = Int128(ymag)
+        isodd(rand(rng, UInt8())) && (x = -x)
+        isodd(rand(rng, UInt8())) && (y = -y)
+        check_int128_product(x, y)
+    end
+
+    @test pseq_checked_mul_int128(typemin(Int128), 1) == typemin(Int128)
+    @test_throws OverflowError pseq_checked_mul_int128(typemin(Int128), -1)
 end
 
 @testset "Coefficient backend equivalence" begin
