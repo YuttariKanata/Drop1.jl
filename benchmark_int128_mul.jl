@@ -1,5 +1,6 @@
 using BenchmarkTools
 using Random
+using Statistics
 
 if !isdefined(@__MODULE__, :pseq_checked_mul_int128)
     include(joinpath(@__DIR__, "drop1_persistent.jl"))
