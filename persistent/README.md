@@ -109,3 +109,29 @@ The reverse-trie statistics report the number of transition edges, trie-DAG
 states and edges, and the maximum number of automaton states in a weighted
 subset vector. The same `coefficient_backend=:auto|:int128|:bigint` options
 apply to both solvers.
+
+## Reproducing the large reverse-trie result
+
+The stress index `(1,3)^8` has 588,088 output terms. On the reference Julia 1.13.5 session, the dictionary backend took 213.20 s and allocated 10.078 GiB; the weighted reverse-trie backend took 5.10 s and allocated 2.829 GiB. A full `Dict` equality check confirmed that all 588,088 coefficients agreed. The complete phase breakdown and run-specific structural counts are recorded in the repository-root `records.md`.
+
+### Phase-level profiling
+
+Load and run the phase benchmark in the Julia REPL:
+
+```julia
+include("drop1_persistent.jl")
+include("benchmark_reverse_trie_phases.jl")
+benchmark_reverse_trie_phases(; warmup=true)
+```
+
+`warmup=true` runs the complete reverse-trie path once before measuring each phase. Use `warmup=false` only after the relevant methods have already been compiled in the current session. The helper reports NFA construction, weighted determinization, and output materialization separately, including elapsed time, allocations, GC time, and `Base.summarysize` of each retained structure. It uses the explicit `:int128` coefficient backend and is intended for inputs whose intermediate coefficients fit in Int128.
+
+### Full large-input equivalence test
+
+The following test deliberately runs the slow dictionary reference and compares every term:
+
+```julia
+include("test_reverse_trie_full_equivalence.jl")
+```
+
+This is separate from the regular test suite because the dictionary reference takes several minutes on the 588,088-term stress input. It checks the output term count, the known all-twos coefficient, and exact equality of the complete dictionaries.
