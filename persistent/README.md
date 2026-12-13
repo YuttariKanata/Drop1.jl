@@ -96,6 +96,20 @@ random full-width pairs checked against BigInt, and random successful products
 above 64-bit magnitude. It deliberately does not replace checked addition or
 subtraction.
 
+Compare the new helper with Julia's generic checked multiplication on
+wide operands using the standalone microbenchmark:
+
+```julia
+include("drop1_persistent.jl")
+include("benchmark_int128_mul.jl")
+benchmark_int128_mul()
+```
+
+The benchmark first verifies identical checksums, then reports the median time
+for 50,000 multiplications of approximately 96-bit by 31-bit signed operands.
+It is a focused arithmetic microbenchmark; the phase benchmark remains the
+authoritative measure of end-to-end Drop1 performance.
+
 ## Solver backends
 
 The dictionary solver remains the default reference implementation:
