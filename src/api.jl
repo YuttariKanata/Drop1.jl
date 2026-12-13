@@ -136,18 +136,54 @@ drop1(index; kwargs...) =
     drop1_from_c(pseq_index_to_c(index); kwargs...)
 
 """
-    drop1_persistent(index; kwargs...)
+    drop1_coefficient(index, term; coefficient_backend=:auto)
+    drop1_coefficient_from_c(c, term; coefficient_backend=:auto)
 
-旧 API 名。新しいコードでは `drop1` を使用する。
-"""
-drop1_persistent(index; kwargs...) = drop1(index; kwargs...)
+Drop1 の形式的展開における指定項の係数だけを計算する。
+全展開を構築せず、指定された項を逆順にたどる。
+戻り値は常に `BigInt`。
 
+`term` は 2 以上の整数からなる非空の添字。
+`coefficient_backend` は `:auto`, `:int128`, `:bigint`。
+重さが入力と異なる項の係数は 0。
 """
-    drop1_persistent_from_c(c; kwargs...)
+function drop1_coefficient_from_c(
+    c,
+    term;
+    coefficient_backend::Symbol=:auto,
+)
+    weights = pseq_validate_c(c)
+    raw_term = pseq_collect_positive(term, "term")
+    all(value -> value >= 2, raw_term) ||
+        throw(ArgumentError("term entries must be at least 2"))
 
-旧 API 名。新しいコードでは `drop1_from_c` を使用する。
-"""
-drop1_persistent_from_c(c; kwargs...) = drop1_from_c(c; kwargs...)
+    input_weight = sum(BigInt, weights)
+    term_weight = sum(BigInt, raw_term)
+    term_weight == input_weight || return BigInt(0)
+
+    T = eltype(weights)
+    target = T[convert(T, value) for value in raw_term]
+
+    if coefficient_backend === :bigint
+        return pseq_target_coefficient(weights, target, BigInt)
+    elseif coefficient_backend === :int128
+        return pseq_target_coefficient(weights, target, Int128)
+    elseif coefficient_backend !== :auto
+        throw(ArgumentError(
+            "coefficient_backend must be :auto, :int128, or :bigint",
+        ))
+    end
+
+    try
+        return pseq_target_coefficient(weights, target, Int128)
+    catch err
+        err isa OverflowError || rethrow()
+        return pseq_target_coefficient(weights, target, BigInt)
+    end
+end
+
+drop1_coefficient(index, term; kwargs...) =
+    drop1_coefficient_from_c(pseq_index_to_c(index), term; kwargs...)
 
 """
     show_drop1(io, expansion; limit=20)

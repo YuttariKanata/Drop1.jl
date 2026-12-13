@@ -12,7 +12,7 @@ Drop1 は General レジストリには未登録の開発版です。Julia 1.12 
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/YuttariKanata/Drop1", rev="refactor/persistent-modules")
+Pkg.add(url="https://github.com/YuttariKanata/Drop1")
 ```
 
 Drop1 の `Project.toml` に `InPlace.jl` の取得元も指定してあるため、URL から追加すると未登録依存パッケージも解決されます。
@@ -52,7 +52,16 @@ result = drop1_from_c((2, 2))
 ```julia
 show_drop1(result; limit=20)
 coefficient = get(result, (2, 2), big(0))
+
+# 全展開を構築せず、1 項の係数だけを計算
+drop1_coefficient((1, 3), (4,))    # 1
+drop1_coefficient((1, 3), (2, 2))  # -1
 ```
+
+`drop1_coefficient` と `drop1_coefficient_from_c` は、指定した添字の
+係数だけを求めます。全展開の `Dict` は作らず、結果は `BigInt` です。
+`term` の各成分は 2 以上である必要があります。入力と重さが異なる場合は 0 を返します。
+
 
 ## オプション
 

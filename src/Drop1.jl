@@ -9,10 +9,11 @@ include("reverse_trie.jl")
 include("determinize_spa.jl")
 include("series_minimize.jl")
 include("solver.jl")
+include("target_coefficient.jl")
 include("api.jl")
 include("self_test.jl")
 
 export drop1, drop1_from_c, show_drop1
-export drop1_persistent, drop1_persistent_from_c
+export drop1_coefficient, drop1_coefficient_from_c
 
 end # module Drop1

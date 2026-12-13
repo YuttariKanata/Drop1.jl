@@ -59,8 +59,6 @@ end
     expected = Dict{Tuple,BigInt}((4,) => big(1), (2, 2) => big(-1))
     @test drop1((1, 3)) == expected
     @test drop1_from_c((2, 2)) == expected
-    @test drop1_persistent((1, 3)) == expected
-    @test drop1_persistent_from_c((2, 2)) == expected
 
     _, stats = drop1((1, 3); with_stats=true)
     @test stats.solver_backend == :reverse_trie
@@ -76,6 +74,48 @@ end
     @test_throws ArgumentError drop1(())
     @test_throws ArgumentError drop1((2, 1))
     @test_throws ArgumentError drop1_from_c((2,))
+end
+
+@testset "Target-only coefficient API" begin
+    expected = Dict{Tuple,BigInt}((4,) => big(1), (2, 2) => big(-1))
+    @test drop1_coefficient((1, 3), (4,)) == big(1)
+    @test drop1_coefficient((1, 3), (2, 2)) == big(-1)
+    @test drop1_coefficient_from_c((2, 2), (4,)) == big(1)
+    @test drop1_coefficient_from_c((2, 2), (2, 2)) == big(-1)
+    @test drop1_coefficient((1, 3), (3,)) == big(0)
+    @test drop1_coefficient((1, 3), (2, 2, 2)) == big(0)
+
+    @test drop1_coefficient((1, 3), (4,); coefficient_backend=:int128) == big(1)
+    @test drop1_coefficient((1, 3), (4,); coefficient_backend=:bigint) == big(1)
+    @test_throws ArgumentError drop1_coefficient((1, 3), ())
+    @test_throws ArgumentError drop1_coefficient((1, 3), (1, 3))
+    @test_throws ArgumentError drop1_coefficient((1, 3), (0, 4))
+    @test_throws ArgumentError drop1_coefficient((1, 3), (4,); coefficient_backend=:unknown)
+
+    cases = (
+        (1, 1),
+        (2, 2),
+        (2, 3),
+        (1, 1, 2, 2),
+        (2, 2, 2, 2),
+    )
+    for c in cases
+        reference = drop1_from_c(c)
+        candidates = Tuple[]
+        pseq_positive_compositions!(
+            candidates,
+            Int[],
+            sum(c),
+            word -> all(value -> value >= 2, word),
+        )
+        for term in candidates
+            expected_coefficient = get(reference, term, big(0))
+            @test drop1_coefficient_from_c(c, term) == expected_coefficient
+            @test drop1_coefficient_from_c(
+                c, term; coefficient_backend=:bigint,
+            ) == expected_coefficient
+        end
+    end
 end
 
 @testset "Persistent sequence pool" begin
@@ -319,12 +359,12 @@ end
         (1, 2, 2, 3, 5, 4, 3, 2),
     )
     for c in cases
-        fast = drop1_persistent_from_c(c; coefficient_backend=:int128)
-        exact = drop1_persistent_from_c(c; coefficient_backend=:bigint)
+        fast = drop1_from_c(c; coefficient_backend=:int128)
+        exact = drop1_from_c(c; coefficient_backend=:bigint)
         @test fast == exact
     end
 
-    _, stats = drop1_persistent_from_c((2, 2, 2, 2); with_stats=true)
+    _, stats = drop1_from_c((2, 2, 2, 2); with_stats=true)
     @test stats.coefficient_backend == :int128
 end
 
@@ -338,7 +378,7 @@ end
         (2, 3) => big(-1),
         (3, 2) => big(-1),
     )
-    @test drop1_persistent_from_c(
+    @test drop1_from_c(
         (2, 3); solver_backend=:reverse_trie,
     ) == expected
 end
@@ -359,15 +399,15 @@ end
     @test big_scale == -18
     @test big_key.entries == [1 => big(1), 2 => big(-2)]
 
-    result = drop1_persistent_from_c(
+    result = drop1_from_c(
         (1, 2, 2, 3, 5, 4, 3, 2);
         solver_backend=:reverse_trie,
         coefficient_backend=:bigint,
     )
-    reference = drop1_persistent_from_c((1, 2, 2, 3, 5, 4, 3, 2))
+    reference = drop1_from_c((1, 2, 2, 3, 5, 4, 3, 2))
     @test result == reference
 
-    _, stats = drop1_persistent_from_c(
+    _, stats = drop1_from_c(
         (2, 2, 2, 2);
         solver_backend=:reverse_trie,
         with_stats=true,
@@ -389,19 +429,19 @@ end
     )
 
     for c in cases
-        reference = drop1_persistent_from_c(
+        reference = drop1_from_c(
             c;
             solver_backend=:reverse_trie,
             determinize_backend=:dict,
             minimize_trie=false,
         )
-        spa_unminimized = drop1_persistent_from_c(
+        spa_unminimized = drop1_from_c(
             c;
             solver_backend=:reverse_trie,
             determinize_backend=:spa,
             minimize_trie=false,
         )
-        spa_minimized = drop1_persistent_from_c(
+        spa_minimized = drop1_from_c(
             c;
             solver_backend=:reverse_trie,
             determinize_backend=:spa,
@@ -466,7 +506,7 @@ end
     @test minimized[root].branches[1].child_id ==
           minimized[root].branches[2].child_id
 
-    _, stats = drop1_persistent_from_c(
+    _, stats = drop1_from_c(
         (2, 2, 2, 2);
         solver_backend=:reverse_trie,
         determinize_backend=:spa,
@@ -505,15 +545,15 @@ end
         )),
     )
     for (c, expected) in known
-        @test drop1_persistent_from_c(c) == expected
+        @test drop1_from_c(c) == expected
     end
 end
 
 @testset "Representation limits removed" begin
-    @test drop1_persistent_from_c((257, 1)) == Dict{Tuple,BigInt}((258,) => big(1))
-    @test drop1_persistent_from_c((257, 1)) ==
+    @test drop1_from_c((257, 1)) == Dict{Tuple,BigInt}((258,) => big(1))
+    @test drop1_from_c((257, 1)) ==
           Drop1Fast.drop1_from_c((257, 1); backend=:tuple)
-    @test drop1_persistent_from_c((BigInt(257), BigInt(1))) ==
+    @test drop1_from_c((BigInt(257), BigInt(1))) ==
           Dict{Tuple,BigInt}((BigInt(258),) => big(1))
 
 end
@@ -523,16 +563,16 @@ end
     @test length(inputs) == 127
     for c in inputs
         reference = Drop1Fast.drop1_from_c(c; backend=:tuple)
-        @test drop1_persistent_from_c(c) == reference
-        @test drop1_persistent_from_c(c; solver_backend=:reverse_trie) == reference
+        @test drop1_from_c(c) == reference
+        @test drop1_from_c(c; solver_backend=:reverse_trie) == reference
     end
 
     indexes = pseq_admissible_indexes(12)
     @test length(indexes) == 935
     for index in indexes
         reference = Drop1Fast.drop1(index; backend=:tuple)
-        @test drop1_persistent(index) == reference
-        @test drop1_persistent(index; solver_backend=:reverse_trie) == reference
+        @test drop1(index) == reference
+        @test drop1(index; solver_backend=:reverse_trie) == reference
     end
 end
 

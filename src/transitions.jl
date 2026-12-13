@@ -185,11 +185,23 @@ end
     UInt8((slot - 1) & 1)
 end
 
+@inline function pseq_transition_digit_limit(
+    limit::T,
+    pool::PSeqPool{T},
+    child_id::Int,
+    target_child_total::Union{Nothing,T},
+) where {T<:Integer}
+    target_child_total === nothing && return limit
+    remaining = target_child_total - (@inbounds pool.nodes[child_id]).total
+    return min(limit, remaining)
+end
+
 function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                            weights::Vector{T}, total_weight::T,
                            pool::PSeqPool{T},
                            kernel::PSeqKernel{C};
-                           filter_zeros::Bool=true) where {T<:Integer,C<:Integer}
+                           filter_zeros::Bool=true,
+                           target_final_weight::Union{Nothing,T}=nothing) where {T<:Integer,C<:Integer}
     position_count = length(weights)
     layers = workspace.layers
     foreach(pseq_transition_layer_reset!, layers)
@@ -202,6 +214,13 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
     one_value = one(T)
     zero_value = zero(T)
 
+    target_final_weight === nothing || target_final_weight >= convert(T, 2) ||
+        throw(ArgumentError("target_final_weight must be at least 2"))
+    target_child_total = target_final_weight === nothing ? nothing :
+        total_weight - target_final_weight
+    target_child_total === nothing || target_child_total >= zero_value ||
+        return edges
+
     for step in 0:position_count
         current_layer = layers[mod(step, 4) + 1]
 
@@ -211,7 +230,8 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                 coefficient = @inbounds current_layer.values[slot]
                 child_node = @inbounds pool.nodes[child_id]
                 final_weight = total_weight - child_node.total
-                if child_node.depth < position_count || final_weight > zero_value
+                if (child_node.depth < position_count || final_weight > zero_value) &&
+                   (target_final_weight === nothing || final_weight == target_final_weight)
                     final_value_id = pseq_intern_value!(pool, final_weight)
                     edge_key = PSeqEdgeKey(child_id, final_value_id)
                     pseq_accumulate_borrowed!(edges, edge_key, coefficient)
@@ -241,7 +261,9 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                     current_previous_weight - previous_digit - convert(T, boundary_bit)
                 end
 
-                for child_digit in one_value:current_weight
+                for child_digit in one_value:pseq_transition_digit_limit(
+                        current_weight, pool, child_id, target_child_total,
+                    )
                     remainder = current_weight - child_digit
                     largest_bit = remainder > zero_value ? 1 : 0
                     next_sequence_id = pseq_append_digit!(pool, child_id, child_digit)
@@ -269,7 +291,9 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                         following_odd_weight = weights[step+3]
                         target_layer = domino_layer
 
-                        for child_digit in one_value:following_odd_weight
+                        for child_digit in one_value:pseq_transition_digit_limit(
+                                following_odd_weight, pool, child_id, target_child_total,
+                            )
                             remainder = following_odd_weight - child_digit
                             largest_bit = remainder > zero_value ? 1 : 0
                             next_sequence_id = pseq_append_digit!(pool, child_id, child_digit)
@@ -287,9 +311,12 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                         end
                     else
                         final_weight = total_weight - (@inbounds pool.nodes[child_id]).total
-                        final_value_id = pseq_intern_value!(pool, final_weight)
-                        edge_key = PSeqEdgeKey(child_id, final_value_id)
-                        pseq_accumulate_owned!(edges, edge_key, odd_domino_coefficient)
+                        if target_final_weight === nothing ||
+                           final_weight == target_final_weight
+                            final_value_id = pseq_intern_value!(pool, final_weight)
+                            edge_key = PSeqEdgeKey(child_id, final_value_id)
+                            pseq_accumulate_owned!(edges, edge_key, odd_domino_coefficient)
+                        end
                     end
                 end
             end
@@ -303,7 +330,9 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                 child_id = pseq_transition_sequence_id(slot)
                 previous_bit = pseq_transition_boundary_bit(slot)
 
-                for child_digit in one_value:current_weight
+                for child_digit in one_value:pseq_transition_digit_limit(
+                        current_weight, pool, child_id, target_child_total,
+                    )
                     remainder = current_weight - child_digit
                     largest_bit = (previous_bit == 0x01 || remainder == zero_value) ? 0 : 1
                     next_sequence_id = pseq_append_digit!(pool, child_id, child_digit)
