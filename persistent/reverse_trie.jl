@@ -117,25 +117,33 @@ function pseq_normalize_weighted_state(entries::Vector{Pair{Int,C}}) where {C<:I
     return scale, pseq_weighted_state_key(normalized)
 end
 
-function pseq_state_weights(pool::PSeqPool{T}, state_id::Int) where {T}
-    node = @inbounds pool.nodes[state_id]
-    weights = Vector{T}(undef, node.depth)
-    position = node.depth
+function pseq_state_weights!(output::Vector{T}, pool::PSeqPool{T},
+                             state_id::Int) where {T}
+    1 <= state_id <= length(pool.nodes) ||
+        throw(BoundsError(pool.nodes, state_id))
+    depth = (@inbounds pool.nodes[state_id]).depth
+    resize!(output, depth)
+    position = depth
     cursor = state_id
 
     while cursor != PSEQ_EMPTY_ID
         current = @inbounds pool.nodes[cursor]
-        weights[position] = @inbounds pool.values[current.value_id]
+        output[position] = @inbounds pool.values[current.value_id]
         position -= 1
         cursor = current.parent_id
     end
-    return weights
+    return output
+end
+
+function pseq_state_weights(pool::PSeqPool{T}, state_id::Int) where {T}
+    return pseq_state_weights!(T[], pool, state_id)
 end
 
 function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
                                     kernel::PSeqKernel{C}) where {T,C}
     graph = Dict{Int,Vector{PSeqAutomatonEdge{C}}}()
     transition_workspace = PSeqTransitionWorkspace(C)
+    weights_buffer = T[]
     pending = Int[root_id]
     queued = Set{Int}((root_id,))
     transition_edges = 0
@@ -149,8 +157,10 @@ function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
         end
 
         state_node = @inbounds pool.nodes[state_id]
-        weights = pseq_state_weights(pool, state_id)
-        transitions = pseq_transitions!(transition_workspace, weights, state_node.total, pool, kernel)
+        pseq_state_weights!(weights_buffer, pool, state_id)
+        transitions = pseq_transitions!(
+            transition_workspace, weights_buffer, state_node.total, pool, kernel,
+        )
 
         outgoing = PSeqAutomatonEdge{C}[]
         sizehint!(outgoing, length(transitions))
@@ -226,8 +236,6 @@ function pseq_weighted_determinize_dict(
         state_key = state_keys[cursor]
         max_subset_width = max(max_subset_width, length(state_key.entries))
 
-        # Group all NFA transitions by emitted symbol. For each symbol, sum
-        # contributions that arrive at the same child NFA state.
         groups = Dict{Int,Dict{Int,C}}()
 
         for state_entry in state_key.entries
@@ -359,7 +367,7 @@ function pseq_reverse_trie_solve(
     graph, state_count, transition_edges =
         pseq_build_state_automaton(root_id, pool, kernel)
 
-    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width, determinize_stats =
+    nodes, root_trie_id, root_scale, trie_edges_before, max_width, determinize_stats =
         pseq_weighted_determinize(
             graph, root_id, C;
             backend=determinize_backend,
@@ -386,7 +394,7 @@ function pseq_reverse_trie_solve(
         trie_states=length(nodes),
         trie_edges_before_minimization=trie_edges_before,
         trie_edges=trie_edges,
-        max_subset_width=max_subset_width,
+        max_subset_width=max_width,
         suffix_series_merges=suffix_merges,
         determinize_backend=determinize_backend,
         determinize_storage=determinize_stats.storage,
