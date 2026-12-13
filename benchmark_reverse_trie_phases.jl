@@ -85,14 +85,12 @@ function benchmark_reverse_trie_phases(;
         graph=(
             seconds=graph_run.time,
             allocated_bytes=graph_run.bytes,
-            allocations=graph_run.allocs,
             gc_seconds=graph_run.gctime,
             retained_bytes=Base.summarysize(graph),
         ),
         determinize=(
             seconds=trie_run.time,
             allocated_bytes=trie_run.bytes,
-            allocations=trie_run.allocs,
             gc_seconds=trie_run.gctime,
             retained_bytes=Base.summarysize(trie_run.value[1]),
         ),
@@ -100,7 +98,6 @@ function benchmark_reverse_trie_phases(;
         materialize=(
             seconds=output_run.time,
             allocated_bytes=output_run.bytes,
-            allocations=output_run.allocs,
             gc_seconds=output_run.gctime,
             retained_bytes=Base.summarysize(result),
         ),
