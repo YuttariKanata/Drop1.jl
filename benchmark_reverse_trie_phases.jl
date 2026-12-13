@@ -64,7 +64,6 @@ function benchmark_reverse_trie_phases(;
     minimize_stats = minimize_run === nothing ? nothing : (
         seconds=minimize_run.time,
         allocated_bytes=minimize_run.bytes,
-        allocations=minimize_run.allocs,
         gc_seconds=minimize_run.gctime,
         retained_bytes=Base.summarysize(nodes),
     )
