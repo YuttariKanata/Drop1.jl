@@ -6,7 +6,7 @@ mutable struct PSeqTransitionLayer{C<:Integer}
 end
 
 PSeqTransitionLayer(::Type{C}) where {C<:Integer} =
-    PSeqTransitionLayer{C}(C[], UInt32[], Int[], zero(UInt32))
+    PSeqTransitionLayer{C}(C[], UInt32[], Int[], one(UInt32))
 
 mutable struct PSeqTransitionWorkspace{C<:Integer}
     layers::Vector{PSeqTransitionLayer{C}}
