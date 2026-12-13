@@ -24,8 +24,8 @@ values use the selected coefficient type.
   states, and coefficient updates preserve checked Int128 arithmetic and
   BigInt ownership semantics.
 - `solver.jl`: the reference explicit-stack solver that materializes a sparse polynomial for each state.
-- `reverse_trie.jl`: the weighted reverse-trie solver and the reference nested-Dict determinizer.
-- `determinize_spa.jl`: CSR conversion plus Gustavson-style dense/sparse accumulators for weighted subset construction.
+- `reverse_trie.jl`: the weighted reverse-trie solver, direct reachable-NFA-to-CSR builder, and reference nested-Dict graph builder.
+- `determinize_spa.jl`: Gustavson-style dense/sparse weighted subset construction over CSR arrays; it also retains graph-to-CSR conversion for reference use.
 - `series_minimize.jl`: exact bottom-up suffix-series minimization by pushing child factors to incoming edges, GCD normalization, and structural hash-consing.
 - `api.jl`: public entry points and optional statistics.
 - `self_test.jl`: small internal invariant and known-value checks.
@@ -130,9 +130,14 @@ persistent sequence IDs are interned.
 
 The NFA builder also reuses one weight-vector buffer while reconstructing
 persistent sequences, avoiding one temporary vector allocation per NFA state.
-These changes preserve the exact Int128 checked-arithmetic path and the
-BigInt copy/ownership rules. The regular test suite includes workspace-reuse
-comparisons for both coefficient types.
+The production `:spa` path now writes each discovered NFA transition directly
+to CSR edge arrays, rather than first allocating a `Dict{Int,Vector{...}}` and
+then converting that graph. A compact state-slot map is maintained during the
+reachability traversal; label IDs are compressed to dense slots once, after
+all reachable transitions have been collected. The `:dict` path retains the
+independent nested-Dict graph builder as a correctness reference. These
+changes preserve the exact Int128 checked-arithmetic path and the BigInt
+copy/ownership rules.
 
 ## Weighted subset construction backends
 
@@ -145,9 +150,10 @@ drop1_persistent(index; solver_backend=:reverse_trie,
     determinize_backend=:dict, minimize_trie=false)
 ```
 
-`:dict` preserves the original nested-Dict grouping implementation as a
-reference. `:spa` first converts the reachable NFA into CSR-like adjacency
-arrays and then groups transitions with a Gustavson-style sparse accumulator.
+`:dict` preserves the original nested-Dict grouping implementation and graph
+builder as a reference. `:spa` constructs the reachable NFA directly in CSR
+arrays, avoiding the intermediate per-state adjacency vectors, and then
+groups transitions with a Gustavson-style sparse accumulator.
 When `number_of_labels * number_of_states` is below a fixed memory budget, the
 accumulator is a flat dense value array plus generation stamps and active lists.
 For larger products it falls back to reusable per-label dictionaries. The
@@ -196,7 +202,10 @@ include("benchmark_reverse_trie_phases.jl")
 benchmark_reverse_trie_phases(; warmup=true)
 ```
 
-`warmup=true` runs the complete reverse-trie path once before measuring each phase. Use `warmup=false` only after the relevant methods have already been compiled in the current session. The helper reports NFA construction, weighted determinization, and output materialization separately, including elapsed time, allocations, GC time, and `Base.summarysize` of each retained structure. It uses the explicit `:int128` coefficient backend and is intended for inputs whose intermediate coefficients fit in Int128.
+`warmup=true` runs the complete reverse-trie path once before measuring each phase. Use `warmup=false` only after the relevant methods have already been compiled in the current session. The helper reports NFA construction, weighted determinization, and output materialization separately, including elapsed time, allocations, GC time, and `Base.summarysize` of each retained structure. For `determinize_backend=:spa`,
+it measures direct CSR generation; for `:dict`, it measures the reference
+nested-Dict graph builder. It uses the explicit `:int128` coefficient backend
+and is intended for inputs whose intermediate coefficients fit in Int128.
 
 ### Full large-input equivalence test
 
