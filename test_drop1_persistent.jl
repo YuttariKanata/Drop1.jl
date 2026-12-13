@@ -204,13 +204,17 @@ end
     inputs = pseq_even_c_inputs(8)
     @test length(inputs) == 127
     for c in inputs
-        @test drop1_persistent_from_c(c) == Drop1Fast.drop1_from_c(c; backend=:tuple)
+        reference = Drop1Fast.drop1_from_c(c; backend=:tuple)
+        @test drop1_persistent_from_c(c) == reference
+        @test drop1_persistent_from_c(c; solver_backend=:reverse_trie) == reference
     end
 
     indexes = pseq_admissible_indexes(12)
     @test length(indexes) == 935
     for index in indexes
-        @test drop1_persistent(index) == Drop1Fast.drop1(index; backend=:tuple)
+        reference = Drop1Fast.drop1(index; backend=:tuple)
+        @test drop1_persistent(index) == reference
+        @test drop1_persistent(index; solver_backend=:reverse_trie) == reference
     end
 end
 
