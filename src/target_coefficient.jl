@@ -208,13 +208,13 @@ function pseq_target_coefficient_recursive(
         result = isempty(term) ? one(C) : zero(C)
         coefficient_cache[key] = result
         return result
-    elseif isempty(term)
-        coefficient_cache[key] = zero(C)
-        return zero(C)
     elseif length(c) == 1 && isone(c[1])
         result = isempty(term) ? one(C) : zero(C)
         coefficient_cache[key] = result
         return result
+    elseif isempty(term)
+        coefficient_cache[key] = zero(C)
+        return zero(C)
     end
 
     last_target = term[end]

@@ -120,6 +120,23 @@ end
     end
 end
 
+@testset "Direct D(c) coefficient recurrence exhaustive check" begin
+    for c in pseq_even_c_inputs(8)
+        reference = drop1_from_c(c)
+        candidates = Tuple[]
+        pseq_positive_compositions!(
+            candidates,
+            Int[],
+            sum(c),
+            word -> all(value -> value >= 2, word),
+        )
+        for term in candidates
+            expected_coefficient = get(reference, term, big(0))
+            @test drop1_coefficient_from_c(c, term) == expected_coefficient
+        end
+    end
+end
+
 @testset "Persistent sequence pool" begin
     pool = PSeqPool{BigInt}()
     source = BigInt(10)^100 + 77
