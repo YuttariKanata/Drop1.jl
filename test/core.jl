@@ -137,6 +137,48 @@ end
     end
 end
 
+@testset "Matrix-form generic target coefficient recurrence" begin
+    for c in pseq_even_c_inputs(8)
+        candidates = Tuple[]
+        pseq_positive_compositions!(
+            candidates,
+            Int[],
+            sum(c),
+            word -> all(value -> value >= 2, word),
+        )
+        for term in candidates
+            reference = pseq_target_coefficient_recursive(
+                c, term, Int, Int128,
+                Dict{Tuple,Int128}(),
+                Dict{Tuple,Dict{Tuple,Int}}(),
+            )
+            matrix_value = pseq_matrix_target_coefficient(
+                collect(c), collect(term), Int128,
+            )
+            @test matrix_value === reference
+            @test drop1_coefficient_from_c(c, term) == reference
+        end
+    end
+
+    for (c, term) in (
+        ((2, 2), (4,)),
+        ((2, 2), (2, 2)),
+        ((2, 3), (2, 3)),
+        ((1, 1, 2, 2), (2, 2, 2)),
+        ((2, 2, 2, 2), (3, 3, 2)),
+    )
+        matrix_value = pseq_matrix_target_coefficient(
+            collect(c), collect(term), BigInt,
+        )
+        reference = pseq_target_coefficient_recursive(
+            c, term, Int, BigInt,
+            Dict{Tuple,BigInt}(),
+            Dict{Tuple,Dict{Tuple,Int}}(),
+        )
+        @test matrix_value === reference
+    end
+end
+
 @testset "All-2 adjacent-pair coefficient recurrence" begin
     index = ntuple(i -> isodd(i) ? 1 : 3, 18)
     target = ntuple(_ -> 2, 18)
