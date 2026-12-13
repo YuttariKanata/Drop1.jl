@@ -391,7 +391,7 @@ function pseq_weighted_determinize_dict(
     return trie_nodes, 1, one(C), trie_edges, max_subset_width
 end
 
-mutable struct PSeqTrieWalkFrame{C<:Integer}
+struct PSeqTrieWalkFrame{C<:Integer}
     node_id::Int
     next_branch::Int
     prefix_length::Int
@@ -416,7 +416,13 @@ function pseq_materialize_reverse_trie(
         node = @inbounds nodes[frame.node_id]
 
         if !frame.terminal_processed
-            frame.terminal_processed = true
+            # Immutable frames are stored inline in the Vector. Replace the top
+            # value instead of mutating a separately allocated heap object.
+            stack[end] = PSeqTrieWalkFrame{C}(
+                frame.node_id, frame.next_branch, frame.prefix_length,
+                frame.scale, true,
+            )
+
             if !iszero(node.terminal)
                 coefficient = pseq_coeff_mul(C, frame.scale, node.terminal)
                 word_values = Vector{T}(undef, length(prefix))
@@ -434,7 +440,10 @@ function pseq_materialize_reverse_trie(
 
         if frame.next_branch <= length(node.branches)
             branch = @inbounds node.branches[frame.next_branch]
-            frame.next_branch += 1
+            stack[end] = PSeqTrieWalkFrame{C}(
+                frame.node_id, frame.next_branch + 1, frame.prefix_length,
+                frame.scale, true,
+            )
 
             next_scale = pseq_coeff_mul(C, frame.scale, branch.scale)
             push!(prefix, branch.label_id)
