@@ -137,6 +137,22 @@ end
     end
 end
 
+@testset "All-2 adjacent-pair coefficient recurrence" begin
+    @test drop1_coefficient_from_c((2, 2), (2, 2)) == big(-1)
+    @test drop1_coefficient_from_c((1, 1, 2, 2), (2, 2, 2)) == big(-2)
+    @test drop1_coefficient_from_c((2, 2, 2, 2), (2, 2, 2, 2)) == big(5)
+    @test drop1_coefficient_from_c(
+        (2, 2, 2, 2), (2, 2, 2, 2); coefficient_backend=:bigint,
+    ) == big(5)
+
+    for c in pseq_even_c_inputs(8)
+        iseven(sum(c)) || continue
+        reference = drop1_from_c(c)
+        term = ntuple(_ -> 2, sum(c) ÷ 2)
+        @test drop1_coefficient_from_c(c, term) == get(reference, term, big(0))
+    end
+end
+
 @testset "Persistent sequence pool" begin
     pool = PSeqPool{BigInt}()
     source = BigInt(10)^100 + 77

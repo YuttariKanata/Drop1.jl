@@ -276,11 +276,75 @@ function pseq_target_coefficient_recursive(
     return total
 end
 
+function pseq_target_all_twos_recursive(
+    c::Tuple,
+    ::Type{T},
+    ::Type{C},
+    cache::Dict{Tuple,C},
+) where {T<:Integer,C<:Integer}
+    cached = get(cache, c, nothing)
+    cached === nothing || return cached
+
+    if isempty(c)
+        cache[c] = one(C)
+        return one(C)
+    end
+
+    n = length(c)
+    iseven(n) || error("all-2 recurrence received an odd-length c state")
+    total = zero(C)
+
+    for i in 1:(n - 1)
+        left = @inbounds c[i]
+        right = @inbounds c[i + 1]
+
+        if isone(left) && isone(right)
+            child = Vector{T}(undef, n - 2)
+            position = 1
+            for j in 1:n
+                (j == i || j == i + 1) && continue
+                @inbounds child[position] = c[j]
+                position += 1
+            end
+            value = pseq_target_all_twos_recursive(
+                Tuple(child), T, C, cache,
+            )
+            sign = isodd(i) ? 1 : -1
+        elseif left > one(T) && right > one(T)
+            child = Vector{T}(undef, n)
+            for j in 1:n
+                value_at_j = @inbounds c[j]
+                if j == i || j == i + 1
+                    value_at_j -= one(T)
+                end
+                @inbounds child[j] = value_at_j
+            end
+            value = pseq_target_all_twos_recursive(
+                Tuple(child), T, C, cache,
+            )
+            sign = isodd(i) ? -1 : 1
+        else
+            continue
+        end
+
+        iszero(value) && continue
+        total = pseq_target_accumulate(C, total, value, sign)
+    end
+
+    cache[c] = total
+    return total
+end
+
 function pseq_target_coefficient(
     weights::Vector{T},
     term::Vector{T},
     ::Type{C},
 ) where {T<:Integer,C<:Integer}
+    if all(isone_value -> isone_value == convert(T, 2), term)
+        cache = Dict{Tuple,C}()
+        return pseq_target_all_twos_recursive(Tuple(weights), T, C, cache)
+    end
+
     coefficient_cache = Dict{Tuple,C}()
     predecessor_cache = Dict{Tuple,Dict{Tuple,Int}}()
     return pseq_target_coefficient_recursive(
