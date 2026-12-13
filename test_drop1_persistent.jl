@@ -268,8 +268,8 @@ end
         check_int128_product(x, y)
     end
 
-    @test pseq_checked_mul_int128(typemin(Int128), 1) == typemin(Int128)
-    @test_throws OverflowError pseq_checked_mul_int128(typemin(Int128), -1)
+    @test pseq_checked_mul_int128(typemin(Int128), Int128(1)) == typemin(Int128)
+    @test_throws OverflowError pseq_checked_mul_int128(typemin(Int128), Int128(-1))
 end
 
 @testset "Coefficient backend equivalence" begin
