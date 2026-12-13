@@ -1,8 +1,5 @@
 using Test
-
-if !isdefined(@__MODULE__, :PSeqPool)
-    include(joinpath(@__DIR__, "drop1_persistent.jl"))
-end
+using Drop1
 
 @testset "Weighted reverse-trie stress cases" begin
     many_terms, many_stats = drop1_persistent_from_c(

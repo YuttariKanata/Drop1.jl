@@ -1,11 +1,10 @@
 using Test
 using Random
+using InPlace
+using Drop1
 
-if !isdefined(@__MODULE__, :PSeqPool)
-    include(joinpath(@__DIR__, "drop1_persistent.jl"))
-end
 if !isdefined(@__MODULE__, :Drop1Fast)
-    include(joinpath(@__DIR__, "old_implement", "drop1_fast.jl"))
+    include(joinpath(@__DIR__, "reference", "drop1_fast.jl"))
 end
 
 function pseq_positive_compositions!(out::Vector{Tuple}, prefix::Vector{Int},
@@ -38,6 +37,30 @@ function pseq_admissible_indexes(total::Int)
         prefix -> !isempty(prefix) && prefix[end] >= 2 && any(==(1), prefix))
     sort!(out)
     return out
+end
+
+
+@testset "Public API and display" begin
+    expected = Dict{Tuple,BigInt}((4,) => big(1), (2, 2) => big(-1))
+    @test drop1((1, 3)) == expected
+    @test drop1_from_c((2, 2)) == expected
+    @test drop1_persistent((1, 3)) == expected
+    @test drop1_persistent_from_c((2, 2)) == expected
+
+    _, stats = drop1((1, 3); with_stats=true)
+    @test stats.solver_backend == :reverse_trie
+    @test stats.coefficient_backend == :int128
+
+    io = IOBuffer()
+    @test show_drop1(io, expected; limit=1) === nothing
+    shown = String(take!(io))
+    @test occursin("Drop1 展開：2 項", shown)
+    @test occursin("残り 1 項を省略", shown)
+    @test_throws ArgumentError show_drop1(IOBuffer(), expected; limit=-1)
+
+    @test_throws ArgumentError drop1(())
+    @test_throws ArgumentError drop1((2, 1))
+    @test_throws ArgumentError drop1_from_c((2,))
 end
 
 @testset "Persistent sequence pool" begin

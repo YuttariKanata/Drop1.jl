@@ -1,0 +1,70 @@
+# Drop1.jl
+
+**Drop1** は、1 を含む多重ダイアモンドゼータの添字を、1 を含まない添字の整数係数線形結合へ展開する Julia ライブラリです。
+
+## インストール
+
+リポジトリを取得したディレクトリで実行します。
+
+```julia
+using Pkg
+Pkg.activate(".")
+Pkg.instantiate()
+```
+
+## 使い方
+
+```julia
+using Drop1
+
+result = drop1((1, 3))
+show_drop1(result)
+```
+
+c 表現から直接計算する場合：
+
+```julia
+result = drop1_from_c((2, 2))
+```
+
+結果は `Dict{Tuple,BigInt}` です。キーが展開後の添字、値がその整数係数です。計算結果は全項保持され、`show_drop1` の `limit` は表示件数だけを制限します。
+
+```julia
+show_drop1(result; limit=20)
+coefficient = get(result, (2, 2), big(0))
+```
+
+## オプション
+
+```julia
+result, stats = drop1((1, 3, 1, 3); with_stats=true)
+
+drop1(index; solver_backend=:reverse_trie) # 既定の高速経路
+drop1(index; solver_backend=:dict)         # 独立した参照ソルバー
+drop1(index; coefficient_backend=:auto)   # Int128、必要ならBigIntへ再計算
+drop1(index; coefficient_backend=:bigint) # 常にBigInt
+```
+
+`solver_backend` は `:reverse_trie` または `:dict`、`determinize_backend` は `:spa` または `:dict` を指定できます。`coefficient_backend=:auto` は Int128 で計算し、オーバーフローした場合は BigInt で最初から再計算します。どの経路でも返す係数型は BigInt です。
+
+## テスト
+
+```julia
+using Pkg
+Pkg.test()
+```
+
+大規模な完全一致検証と深い入力の回帰テストは `test/slow/` に分離しています。
+
+## 開発用ベンチマーク
+
+`benchmark/Project.toml` の環境で BenchmarkTools を使います。初回のみ、リポジトリのルートから次を実行します。
+
+```julia
+using Pkg
+Pkg.activate("benchmark")
+Pkg.develop(path=".")
+Pkg.instantiate()
+```
+
+その後、同じ環境で `benchmark/benchmark_int128_mul.jl` や `benchmark/benchmark_reverse_trie_phases.jl` を実行してください。

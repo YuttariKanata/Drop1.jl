@@ -71,11 +71,11 @@ function pseq_run_with_coefficients(
     return result, stats
 end
 
-function drop1_persistent_from_c(
+function drop1_from_c(
     c;
     with_stats::Bool=false,
     coefficient_backend::Symbol=:auto,
-    solver_backend::Symbol=:dict,
+    solver_backend::Symbol=:reverse_trie,
     determinize_backend::Symbol=:spa,
     minimize_trie::Bool=true,
 )
@@ -111,5 +111,68 @@ function drop1_persistent_from_c(
     end
 end
 
-drop1_persistent(index; kwargs...) =
-    drop1_persistent_from_c(pseq_index_to_c(index); kwargs...)
+"""
+    drop1(index; kwargs...)
+
+入力 index の Drop1 展開を計算する。戻り値は `Dict{Tuple,BigInt}`。
+既定では weighted reverse-trie solver と SPA determinization を使う。
+`with_stats=true` を指定すると、結果と計算統計を返す。
+"""
+drop1(index; kwargs...) =
+    drop1_from_c(pseq_index_to_c(index); kwargs...)
+
+"""
+    drop1_persistent(index; kwargs...)
+
+旧 API 名。新しいコードでは `drop1` を使用する。
+"""
+drop1_persistent(index; kwargs...) = drop1(index; kwargs...)
+
+"""
+    drop1_persistent_from_c(c; kwargs...)
+
+旧 API 名。新しいコードでは `drop1_from_c` を使用する。
+"""
+drop1_persistent_from_c(c; kwargs...) = drop1_from_c(c; kwargs...)
+
+"""
+    show_drop1(io, expansion; limit=20)
+    show_drop1(expansion; limit=20)
+
+Drop1 展開を辞書順で表示する。項数が `limit` を超える場合は残りを省略する。
+元の辞書は変更しない。
+"""
+function show_drop1(
+    io::IO,
+    expansion::AbstractDict;
+    limit::Integer=20,
+)
+    limit >= 0 || throw(ArgumentError("limit must be nonnegative"))
+
+    words = [word for word in keys(expansion) if !iszero(expansion[word])]
+    sort!(words)
+    term_count = length(words)
+    shown = Int(min(limit, term_count))
+
+    println(io, "Drop1 展開：", term_count, " 項")
+    if term_count == 0
+        println(io, "  0")
+        return nothing
+    end
+
+    for i in 1:shown
+        word = words[i]
+        coefficient = expansion[word]
+        print(io, coefficient < 0 ? "  − " : "  + ")
+        print(io, abs(coefficient), " × ")
+        show(io, word)
+        println(io)
+    end
+
+    omitted = term_count - shown
+    omitted > 0 && println(io, "  … 残り ", omitted, " 項を省略")
+    return nothing
+end
+
+show_drop1(expansion::AbstractDict; kwargs...) =
+    show_drop1(stdout, expansion; kwargs...)

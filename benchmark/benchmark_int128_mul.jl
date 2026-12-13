@@ -1,10 +1,7 @@
 using BenchmarkTools
 using Random
 using Statistics
-
-if !isdefined(@__MODULE__, :pseq_checked_mul_int128)
-    include(joinpath(@__DIR__, "drop1_persistent.jl"))
-end
+using Drop1: pseq_checked_mul_int128
 
 function pseq_mul_loop_checked(xs::Vector{Int128}, ys::Vector{Int128})
     accumulator = zero(UInt128)
@@ -62,4 +59,4 @@ function benchmark_int128_mul(; n::Int=50_000, seed::Integer=0x128D09F)
 end
 
 println("Int128 multiplication benchmark loaded.")
-println("Run benchmark_int128_mul() after loading drop1_persistent.jl.")
+println("Run benchmark_int128_mul() in the benchmark environment.")

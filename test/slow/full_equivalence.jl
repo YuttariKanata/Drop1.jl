@@ -1,14 +1,11 @@
 using Test
 using Serialization
-
-if !isdefined(@__MODULE__, :drop1_persistent)
-    include(joinpath(@__DIR__, "drop1_persistent.jl"))
-end
+using Drop1
 
 function pseq_full_equivalence_cache_path()
     version = VERSION
     filename = "reverse_trie_full_equivalence_julia_$(version.major).$(version.minor).$(version.patch).jls"
-    return joinpath(@__DIR__, ".test_cache", filename)
+    return joinpath(@__DIR__, "..", ".test_cache", filename)
 end
 
 function pseq_load_or_build_full_reference(index)

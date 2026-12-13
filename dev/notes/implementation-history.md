@@ -1,3 +1,5 @@
+> Archived development notes from the pre-package layout. The root `README.md` is the authoritative user documentation. File paths and defaults below may describe the earlier include-based layout.
+
 # Persistent Drop1 components
 
 The repository-root `drop1_persistent.jl` is the public entry point. It includes

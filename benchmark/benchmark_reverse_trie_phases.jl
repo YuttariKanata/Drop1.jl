@@ -1,16 +1,10 @@
 # Phase-level benchmark for the weighted reverse-trie solver.
-#
-# Run in the Julia REPL:
-#   include("drop1_persistent.jl")
-#   include("benchmark_reverse_trie_phases.jl")
-#   benchmark_reverse_trie_phases(; warmup=true)
-#
-# The :spa path measures direct NFA-to-CSR construction. The :dict path keeps
-# the independent Dict graph builder and Dict determinizer as a reference.
-
-if !isdefined(@__MODULE__, :drop1_persistent)
-    include(joinpath(@__DIR__, "drop1_persistent.jl"))
-end
+# Run in the benchmark environment after loading this file.
+using Drop1: PSeqPool, PSeqKernel, pseq_index_to_c,
+    pseq_intern_sequence!, pseq_build_state_automaton_csr,
+    pseq_weighted_determinize_spa, pseq_build_state_automaton,
+    pseq_weighted_determinize, pseq_minimize_reverse_trie,
+    pseq_materialize_reverse_trie
 
 function benchmark_reverse_trie_phases(;
     index=ntuple(i -> isodd(i) ? 1 : 3, 16),
@@ -126,4 +120,4 @@ function benchmark_reverse_trie_phases(;
 end
 
 println("Reverse-trie phase benchmark loaded.")
-println("Run benchmark_reverse_trie_phases(; warmup=true) in a fresh REPL session.")
+println("Run benchmark_reverse_trie_phases(; warmup=true) in the benchmark environment.")

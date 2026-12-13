@@ -1,10 +1,8 @@
 using Test
+using Drop1
 
-if !isdefined(@__MODULE__, :PSeqPool)
-    include(joinpath(@__DIR__, "drop1_persistent.jl"))
-end
 if !isdefined(@__MODULE__, :Drop1Fast)
-    include(joinpath(@__DIR__, "old_implement", "drop1_fast.jl"))
+    include(joinpath(@__DIR__, "..", "reference", "drop1_fast.jl"))
 end
 
 @testset "Deep representation limit regression: 128 ones" begin
