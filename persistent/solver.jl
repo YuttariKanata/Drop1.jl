@@ -8,20 +8,18 @@ mutable struct PSeqSolveFrame{C<:Integer}
 end
 
 function pseq_start_frame(state_id::Int, pool::PSeqPool{T},
-                          kernel::PSeqKernel{C}) where {T,C}
+                          kernel::PSeqKernel{C},
+                          workspace::PSeqTransitionWorkspace{C},
+                          weights::Vector{T}) where {T,C}
     node = @inbounds pool.nodes[state_id]
-    weights = Vector{T}(undef, node.depth)
-    position = node.depth
-    cursor = state_id
+    pseq_state_weights!(weights, pool, state_id)
 
-    while cursor != PSEQ_EMPTY_ID
-        current = @inbounds pool.nodes[cursor]
-        weights[position] = @inbounds pool.values[current.value_id]
-        position -= 1
-        cursor = current.parent_id
-    end
-
-    edges = pseq_transitions(weights, node.total, pool, kernel)
+    # pseq_transitions! reuses workspace.edges. A solve frame must own its
+    # edge dictionary because its iterator remains live while descendants run.
+    transitions = pseq_transitions!(
+        workspace, weights, node.total, pool, kernel,
+    )
+    edges = copy(transitions)
     return PSeqSolveFrame{C}(
         state_id, edges, 0, false, nothing, Dict{Int,C}()
     )
@@ -33,7 +31,13 @@ function pseq_solve(root_id::Int, pool::PSeqPool{T},
     memo[PSEQ_EMPTY_ID] = Dict{Int,C}(PSEQ_EMPTY_ID => one(C))
     root_id == PSEQ_EMPTY_ID && return memo[root_id], length(memo)
 
-    stack = PSeqSolveFrame{C}[pseq_start_frame(root_id, pool, kernel)]
+    transition_workspace = PSeqTransitionWorkspace(C)
+    weights_buffer = T[]
+    stack = PSeqSolveFrame{C}[
+        pseq_start_frame(
+            root_id, pool, kernel, transition_workspace, weights_buffer,
+        )
+    ]
     active = Set{Int}((root_id,))
 
     while !isempty(stack)
@@ -63,7 +67,9 @@ function pseq_solve(root_id::Int, pool::PSeqPool{T},
             child_total < parent_total || error("recursive state measure did not decrease")
             child_id in active && error("cycle detected in persistent-state dependency graph")
             push!(active, child_id)
-            push!(stack, pseq_start_frame(child_id, pool, kernel))
+            push!(stack, pseq_start_frame(
+                child_id, pool, kernel, transition_workspace, weights_buffer,
+            ))
             continue
         end
 
