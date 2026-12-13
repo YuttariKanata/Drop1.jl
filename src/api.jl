@@ -71,6 +71,20 @@ function pseq_run_with_coefficients(
     return result, stats
 end
 
+"""
+    drop1_from_c(c; with_stats=false, coefficient_backend=:auto,
+                 solver_backend=:reverse_trie, determinize_backend=:spa,
+                 minimize_trie=true)
+
+正の整数からなる偶数長の c 表現を Drop1 展開する。
+戻り値は `Dict{Tuple,BigInt}`。`with_stats=true` の場合は
+`(result, stats)` を返す。
+
+- `coefficient_backend`: `:auto`, `:int128`, `:bigint`
+- `solver_backend`: `:reverse_trie`, `:dict`
+- `determinize_backend`: `:spa`, `:dict`（reverse-trie 使用時）
+- `minimize_trie`: reverse-trie の suffix-series minimization を有効にする
+"""
 function drop1_from_c(
     c;
     with_stats::Bool=false,

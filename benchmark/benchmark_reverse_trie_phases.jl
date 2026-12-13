@@ -1,6 +1,6 @@
 # Phase-level benchmark for the weighted reverse-trie solver.
 # Run in the benchmark environment after loading this file.
-using Drop1: PSeqPool, PSeqKernel, pseq_index_to_c,
+using Drop1: drop1, PSeqPool, PSeqKernel, pseq_index_to_c,
     pseq_intern_sequence!, pseq_build_state_automaton_csr,
     pseq_weighted_determinize_spa, pseq_build_state_automaton,
     pseq_weighted_determinize, pseq_minimize_reverse_trie,
@@ -13,7 +13,7 @@ function benchmark_reverse_trie_phases(;
     minimize_trie::Bool=true,
 )
     if warmup
-        drop1_persistent(
+        drop1(
             index;
             solver_backend=:reverse_trie,
             coefficient_backend=:int128,

@@ -4,7 +4,7 @@
 # provides @profview and @profview_allocs.
 #
 # Usage:
-#   include("profile_drop1.jl")
+#   include("dev/profile_drop1.jl")
 #   prof()                           # CPU flame graph, baseline index
 #   alloc_prof()                     # allocation flame graph
 #   prof_stress(warmup=false)        # CPU flame graph for index (1,3)^7
