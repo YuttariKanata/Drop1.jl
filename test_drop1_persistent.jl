@@ -102,6 +102,36 @@ end
         (1, 2, 2, 3, 5, 4, 3, 2),
     )
 
+    int_layer = PSeqTransitionLayer(Int128)
+    pseq_transition_layer_reset!(int_layer)
+    pseq_transition_layer_accumulate_borrowed!(
+        int_layer, 1, 0x00, typemax(Int128),
+    )
+    @test_throws OverflowError pseq_transition_layer_accumulate_signed!(
+        int_layer, 1, 0x00, Int128(1), 1,
+    )
+    @test int_layer.values[1] == typemax(Int128)
+    @test_throws OverflowError pseq_transition_layer_accumulate_product!(
+        int_layer, 2, 0x00, typemax(Int128), Int128(2), 1,
+    )
+
+    big_layer = PSeqTransitionLayer(BigInt)
+    pseq_transition_layer_reset!(big_layer)
+    borrowed = big(123)
+    pseq_transition_layer_accumulate_borrowed!(
+        big_layer, 2, 0x00, borrowed,
+    )
+    InPlace.add!(borrowed, borrowed, big(1))
+    slot = pseq_transition_slot(2, 0x00)
+    @test big_layer.values[slot] == 123
+    pseq_transition_layer_accumulate_signed!(
+        big_layer, 2, 0x00, big(3), -1,
+    )
+    pseq_transition_layer_accumulate_product!(
+        big_layer, 2, 0x00, big(2), big(4), 1,
+    )
+    @test big_layer.values[slot] == 128
+
     for C in (Int128, BigInt)
         transition_pool = PSeqPool{Int}()
         kernel = PSeqKernel(Int, C)
