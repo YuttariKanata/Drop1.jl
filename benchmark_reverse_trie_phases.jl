@@ -5,7 +5,8 @@
 #   include("benchmark_reverse_trie_phases.jl")
 #   benchmark_reverse_trie_phases(; warmup=true)
 #
-# Set warmup=true in a fresh session to compile the complete path before timing.
+# The :spa path measures direct NFA-to-CSR construction. The :dict path keeps
+# the independent Dict graph builder and Dict determinizer as a reference.
 
 if !isdefined(@__MODULE__, :drop1_persistent)
     include(joinpath(@__DIR__, "drop1_persistent.jl"))
@@ -33,14 +34,34 @@ function benchmark_reverse_trie_phases(;
     root_id = pseq_intern_sequence!(pool, weights)
     kernel = PSeqKernel(T, Int128)
 
-    GC.gc()
-    graph_run = @timed pseq_build_state_automaton(root_id, pool, kernel)
-    graph, graph_states, transition_edges = graph_run.value
+    if determinize_backend === :spa
+        GC.gc()
+        nfa_run = @timed pseq_build_state_automaton_csr(root_id, pool, kernel)
+        label_ids, offsets, automaton_edges, root_slot, terminal_slot,
+        nfa_states, transition_edges = nfa_run.value
+        nfa_retained_bytes = Base.summarysize(
+            (label_ids, offsets, automaton_edges),
+        )
 
-    GC.gc()
-    trie_run = @timed pseq_weighted_determinize(
-        graph, root_id, Int128; backend=determinize_backend,
-    )
+        GC.gc()
+        trie_run = @timed pseq_weighted_determinize_spa(
+            label_ids, offsets, automaton_edges, root_slot, terminal_slot,
+            Int128,
+        )
+    elseif determinize_backend === :dict
+        GC.gc()
+        nfa_run = @timed pseq_build_state_automaton(root_id, pool, kernel)
+        graph, nfa_states, transition_edges = nfa_run.value
+        nfa_retained_bytes = Base.summarysize(graph)
+
+        GC.gc()
+        trie_run = @timed pseq_weighted_determinize(
+            graph, root_id, Int128; backend=:dict,
+        )
+    else
+        throw(ArgumentError("determinize_backend must be :spa or :dict"))
+    end
+
     nodes, root_trie_id, root_scale, trie_edges_before, max_width = trie_run.value
 
     if minimize_trie
@@ -71,8 +92,9 @@ function benchmark_reverse_trie_phases(;
     return (
         input_index=Tuple(index),
         total_weight=sum(weights),
-        nfa_states=graph_states,
+        nfa_states=nfa_states,
         nfa_edges=transition_edges,
+        nfa_storage=determinize_backend === :spa ? :direct_csr : :dict_graph,
         determinize_backend=determinize_backend,
         trie_states_before_minimization=length(trie_run.value[1]),
         trie_states=length(nodes),
@@ -81,11 +103,11 @@ function benchmark_reverse_trie_phases(;
         suffix_series_merges=suffix_merges,
         max_subset_width=max_width,
         output_terms=length(result),
-        graph=(
-            seconds=graph_run.time,
-            allocated_bytes=graph_run.bytes,
-            gc_seconds=graph_run.gctime,
-            retained_bytes=Base.summarysize(graph),
+        nfa_build=(
+            seconds=nfa_run.time,
+            allocated_bytes=nfa_run.bytes,
+            gc_seconds=nfa_run.gctime,
+            retained_bytes=nfa_retained_bytes,
         ),
         determinize=(
             seconds=trie_run.time,
