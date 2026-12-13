@@ -1,0 +1,340 @@
+# Weighted reverse-trie solver.
+#
+# The recurrence
+#   F(s) = sum_{(t,m,a) in E(s)} a * append_m(F(t))
+# is viewed as a weighted acyclic NFA:
+#   state s --(m,a)--> state t.
+#
+# Reading emitted labels from last to first, weighted subset construction
+# combines all paths with the same output prefix into one coefficient vector
+# over NFA states. The resulting deterministic reverse trie is a DAG because
+# identical normalized coefficient vectors are hash-consed.
+#
+# Unlike the dictionary solver, this does not materialize F(s) for every state.
+
+struct PSeqAutomatonEdge{C<:Integer}
+    label_id::Int
+    child_id::Int
+    coefficient::C
+end
+
+struct PSeqWeightedStateKey{C<:Integer}
+    entries::Vector{Pair{Int,C}}
+    fingerprint::UInt
+end
+
+function pseq_weighted_state_key(entries::Vector{Pair{Int,C}}) where {C<:Integer}
+    fingerprint = hash(length(entries))
+    for entry in entries
+        fingerprint = hash(entry.second, hash(entry.first, fingerprint))
+    end
+    return PSeqWeightedStateKey{C}(entries, fingerprint)
+end
+
+Base.hash(key::PSeqWeightedStateKey, h::UInt) = hash(key.fingerprint, h)
+
+function Base.isequal(a::PSeqWeightedStateKey{C},
+                      b::PSeqWeightedStateKey{C}) where {C}
+    a.fingerprint == b.fingerprint || return false
+    length(a.entries) == length(b.entries) || return false
+    @inbounds for i in eachindex(a.entries)
+        isequal(a.entries[i].first, b.entries[i].first) || return false
+        isequal(a.entries[i].second, b.entries[i].second) || return false
+    end
+    return true
+end
+
+@inline pseq_coeff_add(::Type{Int128}, x::Int128, y::Int128) =
+    Base.Checked.checked_add(x, y)
+@inline pseq_coeff_add(::Type{BigInt}, x::BigInt, y::BigInt) = x + y
+
+@inline pseq_coeff_mul(::Type{Int128}, x::Int128, y::Int128) =
+    Base.Checked.checked_mul(x, y)
+@inline pseq_coeff_mul(::Type{BigInt}, x::BigInt, y::BigInt) = x * y
+
+@inline pseq_coeff_sub(::Type{Int128}, x::Int128, y::Int128) =
+    Base.Checked.checked_sub(x, y)
+@inline pseq_coeff_sub(::Type{BigInt}, x::BigInt, y::BigInt) = x - y
+
+@inline pseq_coeff_abs(::Type{Int128}, x::Int128) =
+    Base.Checked.checked_abs(x)
+@inline pseq_coeff_abs(::Type{BigInt}, x::BigInt) = abs(x)
+
+function pseq_normalize_weighted_state(accumulator::Dict{Int,C}) where {C<:Integer}
+    entries = Pair{Int,C}[]
+    sizehint!(entries, length(accumulator))
+
+    for (state_id, coefficient) in accumulator
+        iszero(coefficient) || push!(entries, state_id => coefficient)
+    end
+
+    isempty(entries) && return zero(C), nothing
+    sort!(entries; by=first)
+
+    divisor = zero(C)
+    for entry in entries
+        divisor = gcd(divisor, pseq_coeff_abs(C, entry.second))
+    end
+
+    first_is_negative = first(entries).second < zero(C)
+    scale = first_is_negative ?
+            pseq_coeff_sub(C, zero(C), divisor) : divisor
+
+    normalized = Vector{Pair{Int,C}}(undef, length(entries))
+    for i in eachindex(entries)
+        entry = entries[i]
+        normalized[i] = entry.first => div(entry.second, scale)
+    end
+
+    return scale, pseq_weighted_state_key(normalized)
+end
+
+function pseq_state_weights(pool::PSeqPool{T}, state_id::Int) where {T}
+    node = @inbounds pool.nodes[state_id]
+    weights = Vector{T}(undef, node.depth)
+    position = node.depth
+    cursor = state_id
+
+    while cursor != PSEQ_EMPTY_ID
+        current = @inbounds pool.nodes[cursor]
+        weights[position] = @inbounds pool.values[current.value_id]
+        position -= 1
+        cursor = current.parent_id
+    end
+    return weights
+end
+
+function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
+                                    kernel::PSeqKernel{C}) where {T,C}
+    graph = Dict{Int,Vector{PSeqAutomatonEdge{C}}}()
+    pending = Int[root_id]
+    queued = Set{Int}((root_id,))
+    transition_edges = 0
+
+    while !isempty(pending)
+        state_id = pop!(pending)
+
+        if state_id == PSEQ_EMPTY_ID
+            graph[state_id] = PSeqAutomatonEdge{C}[]
+            continue
+        end
+
+        state_node = @inbounds pool.nodes[state_id]
+        weights = pseq_state_weights(pool, state_id)
+        transitions = pseq_transitions(weights, state_node.total, pool, kernel)
+
+        outgoing = PSeqAutomatonEdge{C}[]
+        sizehint!(outgoing, length(transitions))
+
+        for (edge_key, coefficient) in transitions
+            child_id = edge_key.child_id
+            child_total = (@inbounds pool.nodes[child_id]).total
+            child_total < state_node.total ||
+                error("automaton transition did not decrease the state measure")
+
+            push!(outgoing, PSeqAutomatonEdge{C}(
+                edge_key.final_value_id, child_id, coefficient,
+            ))
+
+            if !(child_id in queued)
+                push!(queued, child_id)
+                push!(pending, child_id)
+            end
+        end
+
+        sort!(outgoing; by=edge -> (edge.label_id, edge.child_id))
+        transition_edges += length(outgoing)
+        graph[state_id] = outgoing
+    end
+
+    return graph, length(graph), transition_edges
+end
+
+struct PSeqTrieBranch{C<:Integer}
+    label_id::Int
+    scale::C
+    child_id::Int
+end
+
+struct PSeqTrieNode{C<:Integer}
+    terminal::C
+    branches::Vector{PSeqTrieBranch{C}}
+end
+
+function pseq_intern_weighted_state!(
+    key::PSeqWeightedStateKey{C},
+    state_ids::Dict{PSeqWeightedStateKey{C},Int},
+    state_keys::Vector{PSeqWeightedStateKey{C}},
+) where {C<:Integer}
+    existing = get(state_ids, key, 0)
+    existing != 0 && return existing
+
+    new_id = length(state_keys) + 1
+    push!(state_keys, key)
+    state_ids[key] = new_id
+    return new_id
+end
+
+function pseq_weighted_determinize(
+    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
+    root_id::Int,
+    ::Type{C},
+) where {C<:Integer}
+    initial_entries = Pair{Int,C}[root_id => one(C)]
+    initial_key = pseq_weighted_state_key(initial_entries)
+
+    state_keys = PSeqWeightedStateKey{C}[initial_key]
+    state_ids = Dict{PSeqWeightedStateKey{C},Int}(initial_key => 1)
+    trie_nodes = PSeqTrieNode{C}[]
+    trie_edges = 0
+    max_subset_width = 1
+
+    cursor = 1
+    while cursor <= length(state_keys)
+        state_key = state_keys[cursor]
+        max_subset_width = max(max_subset_width, length(state_key.entries))
+
+        # Group all NFA transitions by emitted symbol. For each symbol, sum
+        # contributions that arrive at the same child NFA state.
+        groups = Dict{Int,Dict{Int,C}}()
+
+        for state_entry in state_key.entries
+            state_id = state_entry.first
+            state_coefficient = state_entry.second
+            outgoing = get(graph, state_id, nothing)
+            outgoing === nothing && error("missing state in transition automaton")
+
+            for edge in outgoing
+                contribution = pseq_coeff_mul(C, state_coefficient, edge.coefficient)
+                iszero(contribution) && continue
+
+                group = get(groups, edge.label_id, nothing)
+                if group === nothing
+                    group = Dict{Int,C}()
+                    groups[edge.label_id] = group
+                end
+
+                old = get(group, edge.child_id, nothing)
+                if old === nothing
+                    group[edge.child_id] = contribution
+                else
+                    group[edge.child_id] = pseq_coeff_add(C, old, contribution)
+                end
+            end
+        end
+
+        terminal = zero(C)
+        for state_entry in state_key.entries
+            if state_entry.first == PSEQ_EMPTY_ID
+                terminal = state_entry.second
+                break
+            end
+        end
+
+        labels = collect(keys(groups))
+        sort!(labels)
+        branches = PSeqTrieBranch{C}[]
+        sizehint!(branches, length(labels))
+
+        for label_id in labels
+            scale, child_key = pseq_normalize_weighted_state(groups[label_id])
+            child_key === nothing && continue
+
+            child_id = pseq_intern_weighted_state!(
+                child_key, state_ids, state_keys,
+            )
+            push!(branches, PSeqTrieBranch{C}(label_id, scale, child_id))
+        end
+
+        trie_edges += length(branches)
+        push!(trie_nodes, PSeqTrieNode{C}(terminal, branches))
+        cursor += 1
+    end
+
+    return trie_nodes, 1, one(C), trie_edges, max_subset_width
+end
+
+mutable struct PSeqTrieWalkFrame{C<:Integer}
+    node_id::Int
+    next_branch::Int
+    prefix_length::Int
+    scale::C
+    terminal_processed::Bool
+end
+
+function pseq_materialize_reverse_trie(
+    pool::PSeqPool{T},
+    nodes::Vector{PSeqTrieNode{C}},
+    root_id::Int,
+    root_scale::C,
+) where {T,C<:Integer}
+    result = Dict{Tuple,BigInt}()
+    prefix = Int[]
+    stack = PSeqTrieWalkFrame{C}[
+        PSeqTrieWalkFrame{C}(root_id, 1, 0, root_scale, false)
+    ]
+
+    while !isempty(stack)
+        frame = stack[end]
+        node = @inbounds nodes[frame.node_id]
+
+        if !frame.terminal_processed
+            frame.terminal_processed = true
+            if !iszero(node.terminal)
+                coefficient = pseq_coeff_mul(C, frame.scale, node.terminal)
+                word_values = Vector{T}(undef, length(prefix))
+
+                for i in eachindex(prefix)
+                    value_id = @inbounds prefix[length(prefix) - i + 1]
+                    value = @inbounds pool.values[value_id]
+                    word_values[i] = pseq_copy_value(T, value)
+                end
+
+                result[Tuple(word_values)] = pseq_output_coefficient(C, coefficient)
+            end
+            continue
+        end
+
+        if frame.next_branch <= length(node.branches)
+            branch = @inbounds node.branches[frame.next_branch]
+            frame.next_branch += 1
+
+            next_scale = pseq_coeff_mul(C, frame.scale, branch.scale)
+            push!(prefix, branch.label_id)
+            push!(stack, PSeqTrieWalkFrame{C}(
+                branch.child_id, 1, length(prefix), next_scale, false,
+            ))
+        else
+            pop!(stack)
+            if isempty(stack)
+                empty!(prefix)
+            else
+                resize!(prefix, stack[end].prefix_length)
+            end
+        end
+    end
+
+    return result
+end
+
+function pseq_reverse_trie_solve(root_id::Int, pool::PSeqPool{T},
+                                 kernel::PSeqKernel{C}) where {T,C}
+    graph, state_count, transition_edges =
+        pseq_build_state_automaton(root_id, pool, kernel)
+
+    nodes, root_trie_id, root_scale, trie_edges, max_subset_width =
+        pseq_weighted_determinize(graph, root_id, C)
+
+    result = pseq_materialize_reverse_trie(
+        pool, nodes, root_trie_id, root_scale,
+    )
+
+    stats = (
+        states=state_count,
+        transition_edges=transition_edges,
+        trie_states=length(nodes),
+        trie_edges=trie_edges,
+        max_subset_width=max_subset_width,
+    )
+    return result, stats
+end
