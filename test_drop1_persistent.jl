@@ -82,6 +82,45 @@ end
     @test pseq_check_invariants(pool)
 end
 
+@testset "Reusable sequence weights and transition SPA" begin
+    pool = PSeqPool{Int}()
+    sequence_id = pseq_intern_sequence!(pool, (3, 1, 4, 2))
+    buffer = Int[]
+    @test pseq_state_weights!(buffer, pool, sequence_id) === buffer
+    @test buffer == [3, 1, 4, 2]
+
+    shorter_id = pseq_intern_sequence!(pool, (2, 1))
+    @test pseq_state_weights!(buffer, pool, shorter_id) === buffer
+    @test buffer == [2, 1]
+    @test pseq_state_weights(pool, sequence_id) == [3, 1, 4, 2]
+
+    cases = (
+        (2, 2),
+        (2, 3),
+        (2, 2, 2, 2),
+        (1, 1, 2, 2),
+        (1, 2, 2, 3, 5, 4, 3, 2),
+    )
+
+    for C in (Int128, BigInt)
+        transition_pool = PSeqPool{Int}()
+        kernel = PSeqKernel(Int, C)
+        workspace = PSeqTransitionWorkspace(C)
+
+        for c in cases
+            weights = pseq_validate_c(c)
+            total_weight = sum(weights)
+            reused = copy(pseq_transitions!(
+                workspace, weights, total_weight, transition_pool, kernel,
+            ))
+            fresh = pseq_transitions(
+                weights, total_weight, transition_pool, kernel,
+            )
+            @test reused == fresh
+        end
+    end
+end
+
 @testset "Binomial cache representation and exactness" begin
     kernel = PSeqKernel(Int)
     @test typeof(kernel.binomial_cache) == Dict{Tuple{Int64,Int64},BigInt}
