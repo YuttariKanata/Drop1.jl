@@ -159,6 +159,42 @@ end
     @test stats.coefficient_backend == :int128
 end
 
+@testset "Weighted reverse-trie state normalization" begin
+    left = Dict{Int,Int128}(1 => -6, 2 => 12, 3 => 0)
+    right = Dict{Int,Int128}(1 => 3, 2 => -6)
+    left_scale, left_key = pseq_normalize_weighted_state(left)
+    right_scale, right_key = pseq_normalize_weighted_state(right)
+
+    @test left_scale == -6
+    @test right_scale == 3
+    @test isequal(left_key, right_key)
+    @test left_key.entries == [1 => Int128(1), 2 => Int128(-2)]
+
+    big_left = Dict{Int,BigInt}(1 => big(-18), 2 => big(36))
+    big_scale, big_key = pseq_normalize_weighted_state(big_left)
+    @test big_scale == -18
+    @test big_key.entries == [1 => big(1), 2 => big(-2)]
+
+    result = drop1_persistent_from_c(
+        (1, 2, 2, 3, 5, 4, 3, 2);
+        solver_backend=:reverse_trie,
+        coefficient_backend=:bigint,
+    )
+    reference = drop1_persistent_from_c((1, 2, 2, 3, 5, 4, 3, 2))
+    @test result == reference
+
+    _, stats = drop1_persistent_from_c(
+        (2, 2, 2, 2);
+        solver_backend=:reverse_trie,
+        with_stats=true,
+    )
+    @test stats.solver_backend == :reverse_trie
+    @test stats.coefficient_backend == :int128
+    @test stats.trie_states > 0
+    @test stats.trie_edges > 0
+    @test stats.transition_edges > 0
+end
+
 @testset "Input integer normalization" begin
     small = pseq_validate_c((big(257), big(1)))
     @test eltype(small) == Int
