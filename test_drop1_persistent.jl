@@ -259,12 +259,12 @@ end
     # Random products with roughly 80-bit and 32-bit magnitudes exercise
     # successful products well above the native 64-bit range.
     for _ in 1:1024
-        xmag = (UInt128(rand(rng, UInt16())) << 64) | UInt128(rand(rng, UInt64))
+        xmag = (UInt128(rand(rng, UInt16)) << 64) | UInt128(rand(rng, UInt64))
         ymag = UInt128(rand(rng, UInt32()))
         x = Int128(xmag)
         y = Int128(ymag)
-        isodd(rand(rng, UInt8())) && (x = -x)
-        isodd(rand(rng, UInt8())) && (y = -y)
+        isodd(rand(rng, UInt8)) && (x = -x)
+        isodd(rand(rng, UInt8)) && (y = -y)
         check_int128_product(x, y)
     end
 
