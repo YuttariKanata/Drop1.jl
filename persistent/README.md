@@ -81,6 +81,21 @@ drop1_persistent(index; with_stats=true) # reports the selected backend
 The explicit Int128 mode throws on overflow; the default :auto mode performs
 the exact BigInt retry.
 
+## Int128 checked multiplication
+
+The Int128 coefficient path uses `pseq_checked_mul_int128` instead of
+`Base.Checked.checked_mul` for multiplication-heavy kernels. It computes the
+exact 256-bit product from four 64x64-to-128 partial products, then checks the
+upper limbs and the signed Int128 boundary before returning the low 128-bit
+two's-complement result. It handles `typemin(Int128)` without taking its
+signed absolute value. Overflow still raises `OverflowError`, so the public
+`:auto` backend can retry the entire calculation with BigInt.
+
+The implementation is covered by boundary cross-products, deterministic
+random full-width pairs checked against BigInt, and random successful products
+above 64-bit magnitude. It deliberately does not replace checked addition or
+subtraction.
+
 ## Solver backends
 
 The dictionary solver remains the default reference implementation:
