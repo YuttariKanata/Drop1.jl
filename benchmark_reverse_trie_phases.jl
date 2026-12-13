@@ -25,9 +25,10 @@ function benchmark_reverse_trie_phases(;
     end
 
     weights = pseq_index_to_c(index)
-    pool = PSeqPool{Int}(; small_value_limit=Int(min(maximum(weights), 16)))
+    T = eltype(weights)
+    pool = PSeqPool{T}(; small_value_limit=Int(min(maximum(weights), 16)))
     root_id = pseq_intern_sequence!(pool, weights)
-    kernel = PSeqKernel(Int, Int128)
+    kernel = PSeqKernel(T, Int128)
 
     GC.gc()
     graph_run = @timed pseq_build_state_automaton(root_id, pool, kernel)
