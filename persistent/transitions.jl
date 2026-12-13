@@ -187,7 +187,8 @@ end
 function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                            weights::Vector{T}, total_weight::T,
                            pool::PSeqPool{T},
-                           kernel::PSeqKernel{C}) where {T<:Integer,C<:Integer}
+                           kernel::PSeqKernel{C};
+                           filter_zeros::Bool=true) where {T<:Integer,C<:Integer}
     position_count = length(weights)
     layers = workspace.layers
     foreach(pseq_transition_layer_reset!, layers)
@@ -330,7 +331,7 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
         pseq_transition_layer_reset!(current_layer)
     end
 
-    filter!(pair -> !iszero(pair.second), edges)
+    filter_zeros && filter!(pair -> !iszero(pair.second), edges)
     return edges
 end
 
