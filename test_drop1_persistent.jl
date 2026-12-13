@@ -228,6 +228,21 @@ end
     @test stats.coefficient_backend == :int128
 end
 
+@testset "Inline reverse-trie DFS frames" begin
+    @test !ismutabletype(PSeqTrieWalkFrame{Int128})
+    @test isbitstype(PSeqTrieWalkFrame{Int128})
+    @test !ismutabletype(PSeqTrieWalkFrame{BigInt})
+
+    expected = Dict{Tuple,BigInt}(
+        (5,) => big(1),
+        (2, 3) => big(-1),
+        (3, 2) => big(-1),
+    )
+    @test drop1_persistent_from_c(
+        (2, 3); solver_backend=:reverse_trie,
+    ) == expected
+end
+
 @testset "Weighted reverse-trie state normalization" begin
     left = Dict{Int,Int128}(1 => -6, 2 => 12, 3 => 0)
     right = Dict{Int,Int128}(1 => 3, 2 => -6)
