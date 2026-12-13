@@ -72,11 +72,11 @@ end
     @test pseq_append!(pool, first_id, BigInt(300)) == second_id
     @test pseq_materialize_tuple(pool, second_id) == (source, BigInt(300))
 
-    InPlace.@inplace source += BigInt(1)
+    InPlace.add!(source, source, BigInt(1))
     @test pseq_materialize_tuple(pool, second_id) == (BigInt(10)^100 + 77, BigInt(300))
 
     copy_out = pseq_materialize_vector(pool, second_id)
-    InPlace.@inplace copy_out[1] += BigInt(1)
+    InPlace.add!(copy_out[1], copy_out[1], BigInt(1))
     @test pseq_materialize_tuple(pool, second_id) == (BigInt(10)^100 + 77, BigInt(300))
 
     deep_id = PSEQ_EMPTY_ID
@@ -145,7 +145,7 @@ end
     pseq_transition_layer_accumulate_borrowed!(
         big_layer, 2, 0x00, borrowed,
     )
-    InPlace.@inplace borrowed += big(1)
+    InPlace.add!(borrowed, borrowed, big(1))
     slot = pseq_transition_slot(2, 0x00)
     @test big_layer.values[slot] == 123
     pseq_transition_layer_accumulate_signed!(
