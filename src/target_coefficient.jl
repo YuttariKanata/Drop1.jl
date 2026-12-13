@@ -339,6 +339,87 @@ function pseq_target_decrement_adjacent_pair(
     return Tuple(child)
 end
 
+
+# Encode an all-2 recurrence state as fixed-width digits in a UInt128.
+# Each entry c[i] is stored as c[i]-1, and a sentinel bit above the digits
+# records the current length. This works for arbitrary positive c entries
+# whenever the packed representation fits; otherwise the tuple backend is used.
+@inline function pseq_target_all_twos_packed_recursive(
+    state::UInt128,
+    width::Int,
+    digit_mask::UInt128,
+    ::Type{C},
+    cache::Dict{UInt128,C},
+) where {C<:Integer}
+    cached = get(cache, state, nothing)
+    cached === nothing || return cached
+
+    # The sentinel is the highest set bit, at position width * length(c).
+    n = (127 - leading_zeros(state)) ÷ width
+    if iszero(n)
+        cache[state] = one(C)
+        return one(C)
+    end
+
+    total = zero(C)
+    for i0 in 0:(n - 2)
+        shift = width * i0
+        left = (state >> shift) & digit_mask
+        right = (state >> (shift + width)) & digit_mask
+
+        if iszero(left) && iszero(right)
+            # Delete the adjacent pair and shift the suffix, including the
+            # sentinel, two digit positions to the left.
+            low_mask = (one(UInt128) << shift) - one(UInt128)
+            low = state & low_mask
+            high = state >> (shift + 2 * width)
+            child = low | (high << shift)
+            sign = iseven(i0) ? 1 : -1
+        elseif !iszero(left) && !iszero(right)
+            # Decrement both entries; each encoded digit is c[i]-1.
+            unit = one(UInt128) << shift
+            child = state - unit - (unit << width)
+            sign = iseven(i0) ? -1 : 1
+        else
+            continue
+        end
+
+        value = pseq_target_all_twos_packed_recursive(
+            child, width, digit_mask, C, cache,
+        )
+        iszero(value) && continue
+        total = pseq_target_accumulate(C, total, value, sign)
+    end
+
+    cache[state] = total
+    return total
+end
+
+function pseq_target_all_twos_packed(
+    c::Tuple,
+    ::Type{T},
+    ::Type{C},
+) where {T<:Integer,C<:Integer}
+    n = length(c)
+    iseven(n) || error("all-2 recurrence received an odd-length c state")
+
+    max_value = maximum(c; init=one(T))
+    width = max(1, ndigits(max_value - one(T); base=2))
+    n * width <= 127 || return nothing
+
+    digit_mask = (one(UInt128) << width) - one(UInt128)
+    state = one(UInt128) << (n * width)
+    for i in 1:n
+        digit = UInt128(@inbounds(c[i] - one(T)))
+        state |= digit << (width * (i - 1))
+    end
+
+    cache = Dict{UInt128,C}()
+    return pseq_target_all_twos_packed_recursive(
+        state, width, digit_mask, C, cache,
+    )
+end
+
 function pseq_target_all_twos_recursive(
     c::Tuple,
     ::Type{T},
@@ -386,6 +467,8 @@ function pseq_target_coefficient(
     ::Type{C},
 ) where {T<:Integer,C<:Integer}
     if all(isone_value -> isone_value == convert(T, 2), term)
+        packed_result = pseq_target_all_twos_packed(Tuple(weights), T, C)
+        packed_result === nothing || return packed_result
         cache = Dict{Tuple,C}()
         return pseq_target_all_twos_recursive(Tuple(weights), T, C, cache)
     end
