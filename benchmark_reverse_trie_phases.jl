@@ -3,10 +3,9 @@
 # Run in the Julia REPL:
 #   include("drop1_persistent.jl")
 #   include("benchmark_reverse_trie_phases.jl")
-#   benchmark_reverse_trie_phases()
+#   benchmark_reverse_trie_phases(; warmup=true)
 #
 # Set warmup=true in a fresh session to compile the complete path before timing.
-# The default stress index is (1,3)^8 and produces 588,088 output terms.
 
 if !isdefined(@__MODULE__, :drop1_persistent)
     include(joinpath(@__DIR__, "drop1_persistent.jl"))
@@ -15,12 +14,16 @@ end
 function benchmark_reverse_trie_phases(;
     index=ntuple(i -> isodd(i) ? 1 : 3, 16),
     warmup::Bool=false,
+    determinize_backend::Symbol=:spa,
+    minimize_trie::Bool=true,
 )
     if warmup
         drop1_persistent(
             index;
             solver_backend=:reverse_trie,
             coefficient_backend=:int128,
+            determinize_backend,
+            minimize_trie,
         )
     end
 
@@ -35,8 +38,22 @@ function benchmark_reverse_trie_phases(;
     graph, graph_states, transition_edges = graph_run.value
 
     GC.gc()
-    trie_run = @timed pseq_weighted_determinize(graph, root_id, Int128)
-    nodes, root_trie_id, root_scale, trie_edges, max_width = trie_run.value
+    trie_run = @timed pseq_weighted_determinize(
+        graph, root_id, Int128; backend=determinize_backend,
+    )
+    nodes, root_trie_id, root_scale, trie_edges_before, max_width = trie_run.value
+
+    if minimize_trie
+        GC.gc()
+        minimize_run = @timed pseq_minimize_reverse_trie(
+            nodes, root_trie_id, root_scale,
+        )
+        nodes, root_trie_id, root_scale, trie_edges, suffix_merges = minimize_run.value
+    else
+        minimize_run = nothing
+        trie_edges = trie_edges_before
+        suffix_merges = 0
+    end
 
     GC.gc()
     output_run = @timed pseq_materialize_reverse_trie(
@@ -44,13 +61,25 @@ function benchmark_reverse_trie_phases(;
     )
     result = output_run.value
 
+    minimize_stats = minimize_run === nothing ? nothing : (
+        seconds=minimize_run.time,
+        allocated_bytes=minimize_run.bytes,
+        allocations=minimize_run.allocs,
+        gc_seconds=minimize_run.gctime,
+        retained_bytes=Base.summarysize(nodes),
+    )
+
     return (
         input_index=Tuple(index),
         total_weight=sum(weights),
         nfa_states=graph_states,
         nfa_edges=transition_edges,
+        determinize_backend=determinize_backend,
+        trie_states_before_minimization=length(trie_run.value[1]),
         trie_states=length(nodes),
+        trie_edges_before_minimization=trie_edges_before,
         trie_edges=trie_edges,
+        suffix_series_merges=suffix_merges,
         max_subset_width=max_width,
         output_terms=length(result),
         graph=(
@@ -65,8 +94,9 @@ function benchmark_reverse_trie_phases(;
             allocated_bytes=trie_run.bytes,
             allocations=trie_run.allocs,
             gc_seconds=trie_run.gctime,
-            retained_bytes=Base.summarysize(nodes),
+            retained_bytes=Base.summarysize(trie_run.value[1]),
         ),
+        minimize=minimize_stats,
         materialize=(
             seconds=output_run.time,
             allocated_bytes=output_run.bytes,

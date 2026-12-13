@@ -91,6 +91,32 @@ function pseq_normalize_weighted_state(accumulator::Dict{Int,C}) where {C<:Integ
     return scale, pseq_weighted_state_key(normalized)
 end
 
+
+# The vector overload is used by the reusable sparse accumulator. The caller
+# owns and may reuse `entries`; the returned key owns a separate frozen vector.
+function pseq_normalize_weighted_state(entries::Vector{Pair{Int,C}}) where {C<:Integer}
+    filter!(entry -> !iszero(entry.second), entries)
+    isempty(entries) && return zero(C), nothing
+    sort!(entries; by=first)
+
+    divisor = zero(C)
+    for entry in entries
+        divisor = gcd(divisor, pseq_coeff_abs(C, entry.second))
+    end
+
+    first_is_negative = first(entries).second < zero(C)
+    scale = first_is_negative ?
+            pseq_coeff_sub(C, zero(C), divisor) : divisor
+
+    normalized = Vector{Pair{Int,C}}(undef, length(entries))
+    @inbounds for i in eachindex(entries)
+        entry = entries[i]
+        normalized[i] = entry.first => div(entry.second, scale)
+    end
+
+    return scale, pseq_weighted_state_key(normalized)
+end
+
 function pseq_state_weights(pool::PSeqPool{T}, state_id::Int) where {T}
     node = @inbounds pool.nodes[state_id]
     weights = Vector{T}(undef, node.depth)
@@ -109,6 +135,7 @@ end
 function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
                                     kernel::PSeqKernel{C}) where {T,C}
     graph = Dict{Int,Vector{PSeqAutomatonEdge{C}}}()
+    transition_workspace = PSeqTransitionWorkspace(C)
     pending = Int[root_id]
     queued = Set{Int}((root_id,))
     transition_edges = 0
@@ -123,7 +150,7 @@ function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
 
         state_node = @inbounds pool.nodes[state_id]
         weights = pseq_state_weights(pool, state_id)
-        transitions = pseq_transitions(weights, state_node.total, pool, kernel)
+        transitions = pseq_transitions!(transition_workspace, weights, state_node.total, pool, kernel)
 
         outgoing = PSeqAutomatonEdge{C}[]
         sizehint!(outgoing, length(transitions))
@@ -180,7 +207,7 @@ function pseq_intern_weighted_state!(
     return new_id
 end
 
-function pseq_weighted_determinize(
+function pseq_weighted_determinize_dict(
     graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
     root_id::Int,
     ::Type{C},
@@ -322,13 +349,31 @@ function pseq_materialize_reverse_trie(
     return result
 end
 
-function pseq_reverse_trie_solve(root_id::Int, pool::PSeqPool{T},
-                                 kernel::PSeqKernel{C}) where {T,C}
+function pseq_reverse_trie_solve(
+    root_id::Int,
+    pool::PSeqPool{T},
+    kernel::PSeqKernel{C};
+    determinize_backend::Symbol=:spa,
+    minimize_trie::Bool=true,
+) where {T,C}
     graph, state_count, transition_edges =
         pseq_build_state_automaton(root_id, pool, kernel)
 
-    nodes, root_trie_id, root_scale, trie_edges, max_subset_width =
-        pseq_weighted_determinize(graph, root_id, C)
+    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width, determinize_stats =
+        pseq_weighted_determinize(
+            graph, root_id, C;
+            backend=determinize_backend,
+            with_backend_stats=true,
+        )
+
+    trie_states_before = length(nodes)
+    if minimize_trie
+        nodes, root_trie_id, root_scale, trie_edges, suffix_merges =
+            pseq_minimize_reverse_trie(nodes, root_trie_id, root_scale)
+    else
+        trie_edges = trie_edges_before
+        suffix_merges = 0
+    end
 
     result = pseq_materialize_reverse_trie(
         pool, nodes, root_trie_id, root_scale,
@@ -337,9 +382,15 @@ function pseq_reverse_trie_solve(root_id::Int, pool::PSeqPool{T},
     stats = (
         states=state_count,
         transition_edges=transition_edges,
+        trie_states_before_minimization=trie_states_before,
         trie_states=length(nodes),
+        trie_edges_before_minimization=trie_edges_before,
         trie_edges=trie_edges,
         max_subset_width=max_subset_width,
+        suffix_series_merges=suffix_merges,
+        determinize_backend=determinize_backend,
+        determinize_storage=determinize_stats.storage,
+        determinize_accumulator_slots=determinize_stats.accumulator_slots,
     )
     return result, stats
 end

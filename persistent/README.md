@@ -18,7 +18,9 @@ values use the selected coefficient type.
 
 - `transitions.jl`: generation and aggregation of one-step Drop1 transitions.
 - `solver.jl`: the reference explicit-stack solver that materializes a sparse polynomial for each state.
-- `reverse_trie.jl`: a weighted reverse-trie solver using weighted subset construction; it builds the reachable transition automaton, determinizes equal output prefixes, and materializes only the final root polynomial.
+- `reverse_trie.jl`: the weighted reverse-trie solver and the reference nested-Dict determinizer.
+- `determinize_spa.jl`: CSR conversion plus Gustavson-style dense/sparse accumulators for weighted subset construction.
+- `series_minimize.jl`: exact bottom-up suffix-series minimization by pushing child factors to incoming edges, GCD normalization, and structural hash-consing.
 - `api.jl`: public entry points and optional statistics.
 - `self_test.jl`: small internal invariant and known-value checks.
 
@@ -109,6 +111,54 @@ The reverse-trie statistics report the number of transition edges, trie-DAG
 states and edges, and the maximum number of automaton states in a weighted
 subset vector. The same `coefficient_backend=:auto|:int128|:bigint` options
 apply to both solvers.
+
+## Weighted subset construction backends
+
+The reverse-trie solver now supports two determinization implementations:
+
+```julia
+drop1_persistent(index; solver_backend=:reverse_trie,
+    determinize_backend=:spa, minimize_trie=true)
+drop1_persistent(index; solver_backend=:reverse_trie,
+    determinize_backend=:dict, minimize_trie=false)
+```
+
+`:dict` preserves the original nested-Dict grouping implementation as a
+reference. `:spa` first converts the reachable NFA into CSR-like adjacency
+arrays and then groups transitions with a Gustavson-style sparse accumulator.
+When `number_of_labels * number_of_states` is below a fixed memory budget, the
+accumulator is a flat dense value array plus generation stamps and active lists.
+For larger products it falls back to reusable per-label dictionaries. The
+fallback avoids a quadratic dense allocation and does not impose an input
+representation limit.
+
+The public option `max_dense_slots` is currently an internal determinizer
+setting; the default is 8,000,000 accumulator cells. Backend diagnostics are
+available through `with_stats=true`, including `determinize_storage`,
+`determinize_accumulator_slots`, and CSR state/edge counts.
+
+## Exact suffix-series minimization
+
+After determinization, `minimize_trie=true` performs a bottom-up canonicalization
+of the acyclic weighted trie. For a node with residual series
+
+`P(q) = terminal(q) + sum_b scale(b) * x_label(b) * P(child(b))`,
+
+the children's canonical scalar factors are absorbed into incoming branch
+weights. The GCD of the terminal coefficient and all adjusted branch weights
+is factored out, using a fixed sign convention. The normalized terminal and
+ordered branch list form a structural signature. Equal signatures are
+hash-consed.
+
+This is exact over integers: no floating-point or rational arithmetic is used.
+The GCD is the content of the residual series because deterministic outgoing
+labels have disjoint first-symbol support and each child residual is primitive.
+The option `minimize_trie=false` disables this pass for direct comparisons.
+Statistics report pre/post state and edge counts plus `suffix_series_merges`.
+
+The minimizer uses checked coefficient multiplication. With
+`coefficient_backend=:auto`, an Int128 overflow discards the partial run and
+recomputes the entire calculation using BigInt, as in the other solver stages.
 
 ## Reproducing the large reverse-trie result
 

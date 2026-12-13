@@ -195,6 +195,108 @@ end
     @test stats.transition_edges > 0
 end
 
+@testset "SPA determinization and suffix-series minimization" begin
+    cases = (
+        (1, 1),
+        (2, 2),
+        (2, 3),
+        (2, 2, 2, 2),
+        (1, 2, 2, 3, 5, 4, 3, 2),
+    )
+
+    for c in cases
+        reference = drop1_persistent_from_c(
+            c;
+            solver_backend=:reverse_trie,
+            determinize_backend=:dict,
+            minimize_trie=false,
+        )
+        spa_unminimized = drop1_persistent_from_c(
+            c;
+            solver_backend=:reverse_trie,
+            determinize_backend=:spa,
+            minimize_trie=false,
+        )
+        spa_minimized = drop1_persistent_from_c(
+            c;
+            solver_backend=:reverse_trie,
+            determinize_backend=:spa,
+            minimize_trie=true,
+        )
+        @test spa_unminimized == reference
+        @test spa_minimized == reference
+    end
+ 
+    # Exercise the reusable per-label Dict fallback explicitly.
+    weights = pseq_validate_c((2, 2))
+    pool = PSeqPool{Int}()
+    root_id = pseq_intern_sequence!(pool, weights)
+    kernel = PSeqKernel(Int, Int128)
+    graph, _, _ = pseq_build_state_automaton(root_id, pool, kernel)
+    dense = pseq_weighted_determinize_spa(
+        graph, root_id, Int128; with_backend_stats=true,
+    )
+    sparse = pseq_weighted_determinize_spa(
+        graph, root_id, Int128;
+        max_dense_slots=0,
+        with_backend_stats=true,
+    )
+    dense_result = pseq_materialize_reverse_trie(pool, dense[1], dense[2], dense[3])
+    sparse_result = pseq_materialize_reverse_trie(pool, sparse[1], sparse[2], sparse[3])
+    @test dense[6].storage == :dense_spa
+    @test sparse[6].storage == :sparse_spa
+    @test sparse_result == dense_result
+
+    # Two different subgraphs describe proportional residual series:
+    # 2*x_7 and 3*x_7 below their respective parent edges. Bottom-up
+    # normalization must merge both leaves and both one-edge residuals.
+    pool = PSeqPool{Int}()
+    label_1 = pseq_intern_value!(pool, 1)
+    label_2 = pseq_intern_value!(pool, 2)
+    label_7 = pseq_intern_value!(pool, 7)
+
+    nodes = PSeqTrieNode{Int128}[
+        PSeqTrieNode{Int128}(Int128(2), PSeqTrieBranch{Int128}[]),
+        PSeqTrieNode{Int128}(Int128(3), PSeqTrieBranch{Int128}[]),
+        PSeqTrieNode{Int128}(Int128(0), [PSeqTrieBranch{Int128}(label_7, Int128(5), 1)]),
+        PSeqTrieNode{Int128}(Int128(0), [PSeqTrieBranch{Int128}(label_7, Int128(2), 2)]),
+        PSeqTrieNode{Int128}(Int128(0), [
+            PSeqTrieBranch{Int128}(label_1, Int128(1), 3),
+            PSeqTrieBranch{Int128}(label_2, Int128(1), 4),
+        ]),
+    ]
+
+    before = pseq_materialize_reverse_trie(pool, nodes, 5, Int128(1))
+    minimized, root, root_scale, edge_count, merges =
+        pseq_minimize_reverse_trie(nodes, 5, Int128(1))
+    after = pseq_materialize_reverse_trie(pool, minimized, root, root_scale)
+
+    @test before == Dict{Tuple,BigInt}(
+        (7, 1) => big(10),
+        (7, 2) => big(6),
+    )
+    @test after == before
+    @test length(minimized) == 3
+    @test merges == 2
+    @test edge_count == 3
+    @test minimized[root].branches[1].child_id ==
+          minimized[root].branches[2].child_id
+
+    _, stats = drop1_persistent_from_c(
+        (2, 2, 2, 2);
+        solver_backend=:reverse_trie,
+        determinize_backend=:spa,
+        minimize_trie=true,
+        with_stats=true,
+    )
+    @test stats.determinize_backend == :spa
+    @test stats.determinize_storage == :dense_spa
+    @test stats.trie_states <= stats.trie_states_before_minimization
+    @test stats.trie_edges <= stats.trie_edges_before_minimization
+    @test stats.suffix_series_merges ==
+          stats.trie_states_before_minimization - stats.trie_states
+end
+
 @testset "Input integer normalization" begin
     small = pseq_validate_c((big(257), big(1)))
     @test eltype(small) == Int

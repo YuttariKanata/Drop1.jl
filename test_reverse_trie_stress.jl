@@ -15,6 +15,10 @@ end
     @test all(word -> all(>=(2), word), keys(many_terms))
     @test many_stats.solver_backend == :reverse_trie
     @test many_stats.coefficient_backend == :int128
+    @test many_stats.determinize_backend == :spa
+    @test many_stats.determinize_storage == :dense_spa
+    @test many_stats.trie_states <= many_stats.trie_states_before_minimization
+    @test many_stats.trie_edges <= many_stats.trie_edges_before_minimization
 
     coefficient_index = ntuple(i -> isodd(i) ? 1 : 3, 16)
     all_twos = ntuple(_ -> 2, 16)
@@ -30,6 +34,10 @@ end
     @test coefficient_stats.solver_backend == :reverse_trie
     @test coefficient_stats.coefficient_backend == :int128
     @test coefficient_stats.output_terms == 588_088
+    @test coefficient_stats.determinize_backend == :spa
+    @test coefficient_stats.determinize_storage == :dense_spa
+    @test coefficient_stats.trie_states <= coefficient_stats.trie_states_before_minimization
+    @test coefficient_stats.trie_edges <= coefficient_stats.trie_edges_before_minimization
 
     println("\n(c=(13,13)) reverse-trie stats: ", many_stats)
     println("\n(index=(1,3)^8) reverse-trie stats: ", coefficient_stats)

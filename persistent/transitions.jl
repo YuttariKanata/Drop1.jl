@@ -1,9 +1,24 @@
-function pseq_transitions(weights::Vector{T}, total_weight::T,
-                          pool::PSeqPool{T}, kernel::PSeqKernel{C}) where {T<:Integer,C<:Integer}
+mutable struct PSeqTransitionWorkspace{C<:Integer}
+    layers::Vector{Dict{PSeqStateKey,C}}
+    edges::Dict{PSeqEdgeKey,C}
+end
+
+PSeqTransitionWorkspace(::Type{C}) where {C<:Integer} =
+    PSeqTransitionWorkspace(
+        [Dict{PSeqStateKey,C}() for _ in 1:4],
+        Dict{PSeqEdgeKey,C}(),
+    )
+
+function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
+                           weights::Vector{T}, total_weight::T,
+                           pool::PSeqPool{T},
+                           kernel::PSeqKernel{C}) where {T<:Integer,C<:Integer}
     position_count = length(weights)
-    layers = [Dict{PSeqStateKey,C}() for _ in 1:4]
+    layers = workspace.layers
+    foreach(empty!, layers)
     layers[1][PSeqStateKey(PSEQ_EMPTY_ID, 0x00)] = one(C)
-    edges = Dict{PSeqEdgeKey,C}()
+    edges = workspace.edges
+    empty!(edges)
     one_value = one(T)
     zero_value = zero(T)
 
@@ -124,4 +139,12 @@ function pseq_transitions(weights::Vector{T}, total_weight::T,
 
     filter!(pair -> !iszero(pair.second), edges)
     return edges
+end
+
+
+# Convenience wrapper for callers that need an independently-owned result.
+function pseq_transitions(weights::Vector{T}, total_weight::T,
+                          pool::PSeqPool{T}, kernel::PSeqKernel{C}) where {T<:Integer,C<:Integer}
+    workspace = PSeqTransitionWorkspace(C)
+    return pseq_transitions!(workspace, weights, total_weight, pool, kernel)
 end
