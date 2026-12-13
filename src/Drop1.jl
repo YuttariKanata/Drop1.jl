@@ -10,6 +10,7 @@ include("determinize_spa.jl")
 include("series_minimize.jl")
 include("solver.jl")
 include("target_coefficient.jl")
+include("matrix_target_coefficient.jl")
 include("api.jl")
 include("self_test.jl")
 
