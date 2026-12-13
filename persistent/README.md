@@ -17,6 +17,12 @@ are evaluated exactly without inserting mutable BigInt keys into a Dict. Cache
 values use the selected coefficient type.
 
 - `transitions.jl`: generation and aggregation of one-step Drop1 transitions.
+  The four dynamic-programming layers use stamped sparse accumulators indexed
+  directly by persistent sequence ID and boundary bit. Each layer stores only
+  touched slots for iteration; generation stamps avoid clearing its value
+  buffer between steps. The transition workspace is reused across all NFA
+  states, and coefficient updates preserve checked Int128 arithmetic and
+  BigInt ownership semantics.
 - `solver.jl`: the reference explicit-stack solver that materializes a sparse polynomial for each state.
 - `reverse_trie.jl`: the weighted reverse-trie solver and the reference nested-Dict determinizer.
 - `determinize_spa.jl`: CSR conversion plus Gustavson-style dense/sparse accumulators for weighted subset construction.
@@ -111,6 +117,22 @@ The reverse-trie statistics report the number of transition edges, trie-DAG
 states and edges, and the maximum number of automaton states in a weighted
 subset vector. The same `coefficient_backend=:auto|:int128|:bigint` options
 apply to both solvers.
+
+## Transition-layer sparse accumulators
+
+NFA construction reuses one `PSeqTransitionWorkspace` across all reachable
+states. Its four DP layers are stamped sparse accumulators rather than
+`Dict{PSeqStateKey,C}` tables. A state key `(sequence_id, boundary_bit)` is
+encoded as a direct integer slot. Each layer keeps a value array, generation
+stamps, and a touched-slot list; it visits only touched slots and does not
+clear the entire value array between steps. Arrays grow geometrically as new
+persistent sequence IDs are interned.
+
+The NFA builder also reuses one weight-vector buffer while reconstructing
+persistent sequences, avoiding one temporary vector allocation per NFA state.
+These changes preserve the exact Int128 checked-arithmetic path and the
+BigInt copy/ownership rules. The regular test suite includes workspace-reuse
+comparisons for both coefficient types.
 
 ## Weighted subset construction backends
 
