@@ -17,7 +17,8 @@ are evaluated exactly without inserting mutable BigInt keys into a Dict. Cache
 values use the selected coefficient type.
 
 - `transitions.jl`: generation and aggregation of one-step Drop1 transitions.
-- `solver.jl`: explicit-stack memoized evaluation (no recursive Julia calls).
+- `solver.jl`: the reference explicit-stack solver that materializes a sparse polynomial for each state.
+- `reverse_trie.jl`: a weighted reverse-trie solver using weighted subset construction; it builds the reachable transition automaton, determinizes equal output prefixes, and materializes only the final root polynomial.
 - `api.jl`: public entry points and optional statistics.
 - `self_test.jl`: small internal invariant and known-value checks.
 
@@ -71,3 +72,40 @@ drop1_persistent(index; with_stats=true) # reports the selected backend
 
 The explicit Int128 mode throws on overflow; the default :auto mode performs
 the exact BigInt retry.
+
+## Solver backends
+
+The dictionary solver remains the default reference implementation:
+
+```julia
+drop1_persistent(index; solver_backend=:dict)
+```
+
+The experimental weighted reverse-trie solver is selectable independently:
+
+```julia
+drop1_persistent(index; solver_backend=:reverse_trie)
+result, stats = drop1_persistent(index;
+    solver_backend=:reverse_trie,
+    with_stats=true,
+)
+```
+
+The reverse-trie backend interprets each transition as a weighted automaton
+edge labelled by the final index entry. It performs weighted subset
+construction: for every reversed output prefix, it aggregates the coefficient
+vector over all automaton states reached by that prefix. Coefficient vectors
+are normalized by their common signed gcd and hash-consed, so proportional
+continuation states share one trie-DAG node. The final dictionary is generated
+by walking the resulting DAG.
+
+This avoids constructing and merging a full sparse polynomial for every
+intermediate solver state. It does not avoid the unavoidable cost of producing
+the requested final terms, and weighted subset construction can itself create
+many states. Therefore `:dict` is still the default until stress benchmarks
+establish which backend is better for each workload.
+
+The reverse-trie statistics report the number of transition edges, trie-DAG
+states and edges, and the maximum number of automaton states in a weighted
+subset vector. The same `coefficient_backend=:auto|:int128|:bigint` options
+apply to both solvers.
