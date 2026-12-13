@@ -211,8 +211,14 @@ and is intended for inputs whose intermediate coefficients fit in Int128.
 
 The regular stress tests explicitly use the `:reverse_trie` backend so they
 exercise the production fast path rather than the deliberately slow Dict
-reference solver. The 128-entry representation-limit case also uses the
-reverse-trie backend.
+reference solver. The very deep 128-entry representation-limit regression is
+kept separate in `test_deep_representation.jl` because its first-run JIT
+compilation is expensive on some Julia sessions. Run it when changing input
+normalization, sequence representation, or solver-depth handling:
+
+```julia
+include("test_deep_representation.jl")
+```
 
 The full `(1,3)^8` equivalence test still compares all 588,088 coefficients
 against the independent Dict solver, but it saves that exact reference result
