@@ -56,8 +56,10 @@ end
     Base.Checked.checked_sub(x, y)
 @inline pseq_coeff_sub(::Type{BigInt}, x::BigInt, y::BigInt) = x - y
 
-@inline pseq_coeff_abs(::Type{Int128}, x::Int128) =
-    Base.Checked.checked_abs(x)
+@inline function pseq_coeff_abs(::Type{Int128}, x::Int128)
+    x == typemin(Int128) && throw(OverflowError("cannot normalize typemin(Int128)"))
+    return abs(x)
+end
 @inline pseq_coeff_abs(::Type{BigInt}, x::BigInt) = abs(x)
 
 function pseq_normalize_weighted_state(accumulator::Dict{Int,C}) where {C<:Integer}
@@ -131,6 +133,9 @@ function pseq_build_state_automaton(root_id::Int, pool::PSeqPool{T},
             child_total = (@inbounds pool.nodes[child_id]).total
             child_total < state_node.total ||
                 error("automaton transition did not decrease the state measure")
+
+            final_weight = @inbounds pool.values[edge_key.final_value_id]
+            final_weight >= 2 || error("Drop1 produced a forbidden b_$final_weight term")
 
             push!(outgoing, PSeqAutomatonEdge{C}(
                 edge_key.final_value_id, child_id, coefficient,
