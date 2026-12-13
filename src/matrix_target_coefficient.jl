@@ -237,12 +237,13 @@ mutable struct PSeqMatrixTargetContext{C<:Integer,T<:Integer}
     kernel::PSeqKernel{C}
     dp_left::Vector{C}
     dp_right::Vector{C}
-    ::PSeqMatrixTargetContext{C,T}() where {C<:Integer,T<:Integer} =
-        new{C,T}(
-            Int[], Dict{Int,Vector{Vector{PSeqTargetPattern}}}(),
-            Dict{Tuple,C}(), PSeqKernel(T,C), C[], C[],
-        )
 end
+
+PSeqMatrixTargetContext(::Type{C}, ::Type{T}) where {C<:Integer,T<:Integer} =
+    PSeqMatrixTargetContext{C,T}(
+        Int[], Dict{Int,Vector{Vector{PSeqTargetPattern}}}(),
+        Dict{Tuple,C}(), PSeqKernel(T,C), C[], C[],
+    )
 
 @inline function pseq_matrix_vertex_weight(
     ctx::PSeqMatrixTargetContext{C},
@@ -345,8 +346,8 @@ function pseq_matrix_path_value!(
                 )
                 iszero(weight) && continue
                 edge_sign = first_edge_type == 0x01 && next_value == 1 ? -1 : 1
-                @inbounds dp_previous[next_value + 1] = edge_sign == 1 ?
-                    weight : -weight
+                @inbounds dp_previous[next_value + 1] =
+                    pseq_matrix_accumulate_product(C, zero(C), one(C), weight, edge_sign)
             end
             previous_cap = first_cap
 
@@ -608,7 +609,7 @@ function pseq_matrix_target_coefficient(
 
     target = Int[Int(value) for value in term]
     max_target = maximum(target)
-    context = PSeqMatrixTargetContext{C,T}()
+    context = PSeqMatrixTargetContext(C, T)
     context.target = target
     context.dp_left = zeros(C, max_target + 1)
     context.dp_right = zeros(C, max_target + 1)
