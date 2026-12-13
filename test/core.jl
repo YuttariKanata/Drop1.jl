@@ -40,6 +40,21 @@ function pseq_admissible_indexes(total::Int)
 end
 
 
+@testset "InPlace dependency" begin
+    @test Base.PkgId(InPlace).uuid ==
+          Base.UUID("30c0c31a-b6ba-4aed-a015-13f3a1922ad4")
+
+    accumulator = big(0)
+    @test InPlace.add!(accumulator, big(10), big(5)) === accumulator
+    @test accumulator == 15
+    @test InPlace.mul!(accumulator, accumulator, 3) === accumulator
+    @test accumulator == 45
+    @test InPlace.addmul!(accumulator, big(2), big(4)) === accumulator
+    @test accumulator == 53
+    @test InPlace.submul!(accumulator, big(2), big(3)) === accumulator
+    @test accumulator == 47
+end
+
 @testset "Public API and display" begin
     expected = Dict{Tuple,BigInt}((4,) => big(1), (2, 2) => big(-1))
     @test drop1((1, 3)) == expected

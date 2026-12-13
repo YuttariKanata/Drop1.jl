@@ -6,11 +6,29 @@
 
 ## インストール
 
-リポジトリを取得したディレクトリで実行します。
+Drop1 は General レジストリには未登録の開発版です。Julia 1.11 以降で利用できます。
+
+### 別のプロジェクトから利用する
 
 ```julia
 using Pkg
-Pkg.activate(".")
+Pkg.add(url="https://github.com/YuttariKanata/Drop1", rev="refactor/persistent-modules")
+```
+
+Drop1 の `Project.toml` に `InPlace.jl` の取得元も指定してあるため、URL から追加すると未登録依存パッケージも解決されます。
+
+### リポジトリを clone して開発する
+
+リポジトリのルートで Julia を起動します。
+
+```powershell
+julia --project=.
+```
+
+その後、REPL で依存関係を準備します。
+
+```julia
+using Pkg
 Pkg.instantiate()
 ```
 
