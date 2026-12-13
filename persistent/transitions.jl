@@ -78,7 +78,11 @@ end
         layer, sequence_id, boundary_bit,
     )
     if fresh
-        @inbounds layer.values[slot] = C === BigInt ? deepcopy(value) : value
+        if C === BigInt
+            @inbounds layer.values[slot] = deepcopy(value)
+        else
+            @inbounds layer.values[slot] = value
+        end
     elseif C === BigInt
         accumulator = @inbounds layer.values[slot]
         InPlace.add!(accumulator, accumulator, value)
