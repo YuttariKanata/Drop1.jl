@@ -227,7 +227,8 @@ function pseq_build_state_automaton_csr(
             state_node = @inbounds pool.nodes[state_id]
             pseq_state_weights!(weights_buffer, pool, state_id)
             transitions = pseq_transitions!(
-                transition_workspace, weights_buffer, state_node.total, pool, kernel,
+                transition_workspace, weights_buffer, state_node.total, pool, kernel;
+                filter_zeros=false,
             )
 
             if length(label_seen) < length(pool.values)
@@ -237,6 +238,8 @@ function pseq_build_state_automaton_csr(
             end
 
             for (edge_key, coefficient) in transitions
+                iszero(coefficient) && continue
+
                 child_id = edge_key.child_id
                 child_total = (@inbounds pool.nodes[child_id]).total
                 child_total < state_node.total ||
