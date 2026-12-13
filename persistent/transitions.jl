@@ -115,16 +115,15 @@ end
             InPlace.sub!(accumulator, accumulator, value)
         end
     else
-        contribution = sign == 1 ? value :
-            Base.Checked.checked_sub(zero(C), value)
         if fresh
-            @inbounds layer.values[slot] = contribution
+            @inbounds layer.values[slot] = sign == 1 ? value :
+                Base.Checked.checked_sub(zero(C), value)
         elseif sign == 1
             @inbounds layer.values[slot] =
-                Base.Checked.checked_add(layer.values[slot], contribution)
+                Base.Checked.checked_add(layer.values[slot], value)
         else
             @inbounds layer.values[slot] =
-                Base.Checked.checked_add(layer.values[slot], contribution)
+                Base.Checked.checked_sub(layer.values[slot], value)
         end
     end
     return nothing
