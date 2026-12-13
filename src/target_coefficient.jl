@@ -221,6 +221,24 @@ function pseq_target_coefficient_recursive(
     prefix = Base.front(term)
     total = zero(C)
 
+    # When the last component is 2, the two e_2 sums cancel for every
+    # non-adjacent B-pair. Their sum is exactly the adjacent-pair recurrence.
+    if last_target == convert(T, 2)
+        predecessors = pseq_target_adjacent_predecessors_cached!(
+            predecessor_cache, c, T,
+        )
+        for (child, sign) in predecessors
+            value = pseq_target_coefficient_recursive(
+                child, prefix, T, C,
+                coefficient_cache, predecessor_cache,
+            )
+            iszero(value) && continue
+            total = pseq_target_accumulate(C, total, value, sign)
+        end
+        coefficient_cache[key] = total
+        return total
+    end
+
     # D(c') * x^q: decrease the last target component by q.
     # This branch is empty when the last target component is 2.
     qmax = Int(min(last_target - convert(T, 2), convert(T, length(c))))
@@ -276,6 +294,63 @@ function pseq_target_coefficient_recursive(
     return total
 end
 
+function pseq_target_adjacent_predecessors(
+    c::Tuple,
+    ::Type{T},
+) where {T<:Integer}
+    n = length(c)
+    iseven(n) || error("adjacent-pair recurrence received an odd-length c state")
+    predecessors = Dict{Tuple,Int}()
+
+    for i in 1:(n - 1)
+        left = @inbounds c[i]
+        right = @inbounds c[i + 1]
+
+        if isone(left) && isone(right)
+            child = Vector{T}(undef, n - 2)
+            position = 1
+            for j in 1:n
+                (j == i || j == i + 1) && continue
+                @inbounds child[position] = c[j]
+                position += 1
+            end
+            child_state = Tuple(child)
+            sign = isodd(i) ? 1 : -1
+        elseif left > one(T) && right > one(T)
+            child = Vector{T}(undef, n)
+            for j in 1:n
+                value = @inbounds c[j]
+                if j == i || j == i + 1
+                    value -= one(T)
+                end
+                @inbounds child[j] = value
+            end
+            child_state = Tuple(child)
+            sign = isodd(i) ? -1 : 1
+        else
+            continue
+        end
+
+        predecessors[child_state] = Base.Checked.checked_add(
+            get(predecessors, child_state, 0), sign,
+        )
+    end
+
+    filter!(pair -> !iszero(pair.second), predecessors)
+    return predecessors
+end
+
+function pseq_target_adjacent_predecessors_cached!(
+    cache::Dict{Tuple,Dict{Tuple,Int}},
+    c::Tuple,
+    ::Type{T},
+) where {T<:Integer}
+    key = (c, :adjacent_pair)
+    return get!(cache, key) do
+        pseq_target_adjacent_predecessors(c, T)
+    end
+end
+
 function pseq_target_all_twos_recursive(
     c::Tuple,
     ::Type{T},
@@ -293,40 +368,8 @@ function pseq_target_all_twos_recursive(
     n = length(c)
     iseven(n) || error("all-2 recurrence received an odd-length c state")
     total = zero(C)
-
-    for i in 1:(n - 1)
-        left = @inbounds c[i]
-        right = @inbounds c[i + 1]
-
-        if isone(left) && isone(right)
-            child = Vector{T}(undef, n - 2)
-            position = 1
-            for j in 1:n
-                (j == i || j == i + 1) && continue
-                @inbounds child[position] = c[j]
-                position += 1
-            end
-            value = pseq_target_all_twos_recursive(
-                Tuple(child), T, C, cache,
-            )
-            sign = isodd(i) ? 1 : -1
-        elseif left > one(T) && right > one(T)
-            child = Vector{T}(undef, n)
-            for j in 1:n
-                value_at_j = @inbounds c[j]
-                if j == i || j == i + 1
-                    value_at_j -= one(T)
-                end
-                @inbounds child[j] = value_at_j
-            end
-            value = pseq_target_all_twos_recursive(
-                Tuple(child), T, C, cache,
-            )
-            sign = isodd(i) ? -1 : 1
-        else
-            continue
-        end
-
+    for (child, sign) in pseq_target_adjacent_predecessors(c, T)
+        value = pseq_target_all_twos_recursive(child, T, C, cache)
         iszero(value) && continue
         total = pseq_target_accumulate(C, total, value, sign)
     end
