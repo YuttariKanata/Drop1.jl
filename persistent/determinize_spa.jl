@@ -5,12 +5,6 @@
 # footprint is bounded; otherwise reusable per-label Dicts provide a sparse
 # fallback. Neither path allocates one nested Dict per determinized state.
 
-struct PSeqSPACsrEdge{C<:Integer}
-    label_slot::Int
-    child_slot::Int
-    coefficient::C
-end
-
 function pseq_build_spa_csr(
     graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
     root_id::Int,
@@ -63,9 +57,12 @@ function pseq_build_spa_csr(
     return label_ids, offsets, edges, root_slot, terminal_slot
 end
 
-function pseq_weighted_determinize_spa(
-    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
-    root_id::Int,
+function pseq_weighted_determinize_spa_csr(
+    label_ids::Vector{Int},
+    offsets::Vector{Int},
+    automaton_edges::Vector{PSeqSPACsrEdge{C}},
+    root_slot::Int,
+    terminal_slot::Int,
     ::Type{C};
     max_dense_slots::Int=8_000_000,
     with_backend_stats::Bool=false,
@@ -73,11 +70,15 @@ function pseq_weighted_determinize_spa(
     max_dense_slots >= 0 ||
         throw(ArgumentError("max_dense_slots must be nonnegative"))
 
-    label_ids, offsets, automaton_edges, root_slot, terminal_slot =
-        pseq_build_spa_csr(graph, root_id)
-
     nstates = length(offsets) - 1
     nlabels = length(label_ids)
+    length(offsets) == nstates + 1 ||
+        error("invalid CSR offset count")
+    offsets[1] == 1 && offsets[end] == length(automaton_edges) + 1 ||
+        error("invalid CSR edge offsets")
+    1 <= root_slot <= nstates ||
+        throw(BoundsError(1:nstates, root_slot))
+
     slot_count = try
         Base.Checked.checked_mul(nstates, nlabels)
     catch err
@@ -206,6 +207,37 @@ function pseq_weighted_determinize_spa(
         ))
     end
     return result
+end
+
+function pseq_weighted_determinize_spa(
+    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
+    root_id::Int,
+    ::Type{C};
+    max_dense_slots::Int=8_000_000,
+    with_backend_stats::Bool=false,
+) where {C<:Integer}
+    label_ids, offsets, automaton_edges, root_slot, terminal_slot =
+        pseq_build_spa_csr(graph, root_id)
+    return pseq_weighted_determinize_spa_csr(
+        label_ids, offsets, automaton_edges, root_slot, terminal_slot, C;
+        max_dense_slots, with_backend_stats,
+    )
+end
+
+function pseq_weighted_determinize_spa(
+    label_ids::Vector{Int},
+    offsets::Vector{Int},
+    automaton_edges::Vector{PSeqSPACsrEdge{C}},
+    root_slot::Int,
+    terminal_slot::Int,
+    ::Type{C};
+    max_dense_slots::Int=8_000_000,
+    with_backend_stats::Bool=false,
+) where {C<:Integer}
+    return pseq_weighted_determinize_spa_csr(
+        label_ids, offsets, automaton_edges, root_slot, terminal_slot, C;
+        max_dense_slots, with_backend_stats,
+    )
 end
 
 function pseq_weighted_determinize(
