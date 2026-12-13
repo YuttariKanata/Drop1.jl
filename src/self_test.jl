@@ -34,16 +34,16 @@ function pseq_self_test()
     )
 
     for (c, expected) in known
-        @assert drop1_persistent_from_c(c) == expected
+        @assert drop1_from_c(c) == expected
     end
 
-    large_value_result = drop1_persistent_from_c((257, 1))
+    large_value_result = drop1_from_c((257, 1))
     @assert large_value_result == Dict{Tuple,BigInt}((258,) => big(1))
 
-    big_input_result = drop1_persistent_from_c((BigInt(257), BigInt(1)))
+    big_input_result = drop1_from_c((BigInt(257), BigInt(1)))
     @assert big_input_result == Dict{Tuple,BigInt}((BigInt(258),) => big(1))
 
-    deep_result = drop1_persistent_from_c(ntuple(_ -> 1, 128))
+    deep_result = drop1_from_c(ntuple(_ -> 1, 128))
     @assert deep_result == Dict{Tuple,BigInt}(ntuple(_ -> 2, 64) => big(1))
     return true
 end

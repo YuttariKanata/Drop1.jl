@@ -33,7 +33,7 @@ function pseq_load_or_build_full_reference(index)
     end
 
     println("Building the Dict reference once; this first run is intentionally slow.")
-    reference = drop1_persistent(
+    reference = drop1(
         index;
         solver_backend=:dict,
         coefficient_backend=:int128,
@@ -69,7 +69,7 @@ end
     @test length(reference) == 588_088
 
     GC.gc()
-    candidate = drop1_persistent(
+    candidate = drop1(
         index;
         solver_backend=:reverse_trie,
         coefficient_backend=:int128,

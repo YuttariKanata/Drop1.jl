@@ -2,7 +2,7 @@ using Test
 using Drop1
 
 @testset "Weighted reverse-trie stress cases" begin
-    many_terms, many_stats = drop1_persistent_from_c(
+    many_terms, many_stats = drop1_from_c(
         (13, 13);
         solver_backend=:reverse_trie,
         with_stats=true,
@@ -19,7 +19,7 @@ using Drop1
 
     coefficient_index = ntuple(i -> isodd(i) ? 1 : 3, 16)
     all_twos = ntuple(_ -> 2, 16)
-    expansion, coefficient_stats = drop1_persistent(
+    expansion, coefficient_stats = drop1(
         coefficient_index;
         solver_backend=:reverse_trie,
         with_stats=true,

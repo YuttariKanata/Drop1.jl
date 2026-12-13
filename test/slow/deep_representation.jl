@@ -8,7 +8,7 @@ end
 @testset "Deep representation limit regression: 128 ones" begin
     index = ntuple(_ -> 1, 128)
 
-    actual = drop1_persistent_from_c(
+    actual = drop1_from_c(
         index;
         solver_backend=:reverse_trie,
         coefficient_backend=:int128,
