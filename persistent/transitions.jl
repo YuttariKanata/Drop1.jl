@@ -161,7 +161,8 @@ end
             InPlace.submul!(accumulator, x, y)
         end
     else
-        product = Base.Checked.checked_mul(x, y)
+        product = C === Int128 ? pseq_checked_mul_int128(x, y) :
+                  Base.Checked.checked_mul(x, y)
         if fresh
             @inbounds layer.values[slot] = sign == 1 ? product :
                 Base.Checked.checked_sub(zero(C), product)
