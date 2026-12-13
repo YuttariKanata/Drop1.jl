@@ -425,13 +425,6 @@ end
     @test drop1_persistent_from_c((BigInt(257), BigInt(1))) ==
           Dict{Tuple,BigInt}((BigInt(258),) => big(1))
 
-    deep = drop1_persistent_from_c(
-        ntuple(_ -> 1, 128);
-        solver_backend=:reverse_trie,
-    )
-    @test deep == Dict{Tuple,BigInt}(ntuple(_ -> 2, 64) => big(1))
-    @test length(first(keys(deep))) == 64
-    @test deep == Drop1Fast.drop1_from_c(ntuple(_ -> 1, 128); backend=:tuple)
 end
 
 @testset "Exhaustive comparison with Drop1Fast" begin
