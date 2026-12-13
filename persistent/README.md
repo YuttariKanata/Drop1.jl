@@ -207,6 +207,23 @@ it measures direct CSR generation; for `:dict`, it measures the reference
 nested-Dict graph builder. It uses the explicit `:int128` coefficient backend
 and is intended for inputs whose intermediate coefficients fit in Int128.
 
+### Test runtime and local reference cache
+
+The regular stress tests explicitly use the `:reverse_trie` backend so they
+exercise the production fast path rather than the deliberately slow Dict
+reference solver. The 128-entry representation-limit case also uses the
+reverse-trie backend.
+
+The full `(1,3)^8` equivalence test still compares all 588,088 coefficients
+against the independent Dict solver, but it saves that exact reference result
+under the repository-root `.test_cache/` directory using Julia Serialization.
+That directory is ignored by Git. The first run for a Julia patch version
+computes the Dict reference (several minutes); subsequent runs deserialize
+the cached result and only recompute the reverse-trie candidate. The cache
+filename includes the Julia major, minor, and patch version, and the stored
+metadata is validated before reuse. Delete `.test_cache/` to force a fresh
+reference calculation.
+
 ### Full large-input equivalence test
 
 The following test deliberately runs the slow dictionary reference and compares every term:
