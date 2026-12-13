@@ -1,0 +1,4 @@
+/.test_cache/
+/test/.test_cache/
+/benchmark/Manifest.toml
+/Manifest.toml
