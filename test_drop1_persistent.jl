@@ -147,6 +147,15 @@ end
                 weights, total_weight, transition_pool, kernel,
             )
             @test reused == fresh
+
+            unfiltered = copy(pseq_transitions!(
+                workspace, weights, total_weight, transition_pool, kernel;
+                filter_zeros=false,
+            ))
+            nonzero_unfiltered = Dict(
+                key => value for (key, value) in unfiltered if !iszero(value)
+            )
+            @test nonzero_unfiltered == fresh
         end
     end
 end
