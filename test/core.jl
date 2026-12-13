@@ -138,6 +138,9 @@ end
 end
 
 @testset "All-2 adjacent-pair coefficient recurrence" begin
+    index = ntuple(i -> isodd(i) ? 1 : 3, 18)
+    target = ntuple(_ -> 2, 18)
+    @test drop1_coefficient(index, target) == big(-2404879675441)
     @test drop1_coefficient_from_c((2, 2), (2, 2)) == big(-1)
     @test drop1_coefficient_from_c((1, 1, 2, 2), (2, 2, 2)) == big(-2)
     @test drop1_coefficient_from_c((2, 2, 2, 2), (2, 2, 2, 2)) == big(5)
