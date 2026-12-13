@@ -147,12 +147,12 @@ end
             word -> all(value -> value >= 2, word),
         )
         for term in candidates
-            reference = pseq_target_coefficient_recursive(
+            reference = Drop1.pseq_target_coefficient_recursive(
                 c, term, Int, Int128,
                 Dict{Tuple,Int128}(),
                 Dict{Tuple,Dict{Tuple,Int}}(),
             )
-            matrix_value = pseq_matrix_target_coefficient(
+            matrix_value = Drop1.pseq_matrix_target_coefficient(
                 collect(c), collect(term), Int128,
             )
             @test matrix_value === reference
@@ -167,10 +167,10 @@ end
         ((1, 1, 2, 2), (2, 2, 2)),
         ((2, 2, 2, 2), (3, 3, 2)),
     )
-        matrix_value = pseq_matrix_target_coefficient(
+        matrix_value = Drop1.pseq_matrix_target_coefficient(
             collect(c), collect(term), BigInt,
         )
-        reference = pseq_target_coefficient_recursive(
+        reference = Drop1.pseq_target_coefficient_recursive(
             c, term, Int, BigInt,
             Dict{Tuple,BigInt}(),
             Dict{Tuple,Dict{Tuple,Int}}(),
