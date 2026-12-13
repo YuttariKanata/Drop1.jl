@@ -1,5 +1,52 @@
 const PSEQ_INT128_MAX_BIG = BigInt(typemax(Int128))
 
+# Fast exact Int128 multiplication.
+#
+# Julia's generic checked_mul(Int128, Int128) uses division-based overflow
+# checks on this platform. Split each magnitude into two UInt64 limbs, form
+# the four exact 64x64 -> 128 partial products, and inspect the upper 128 bits.
+const PSEQ_UINT64_MASK128 = UInt128(typemax(UInt64))
+const PSEQ_INT128_SIGN_LIMB = UInt64(1) << 63
+
+@inline function pseq_checked_mul_int128(x::Int128, y::Int128)::Int128
+    negative = (x < 0) ⊻ (y < 0)
+
+    xbits = reinterpret(UInt128, x)
+    ybits = reinterpret(UInt128, y)
+    xmag = x < 0 ? (~xbits + UInt128(1)) : xbits
+    ymag = y < 0 ? (~ybits + UInt128(1)) : ybits
+
+    xlo = UInt64(xmag)
+    xhi = UInt64(xmag >> 64)
+    ylo = UInt64(ymag)
+    yhi = UInt64(ymag >> 64)
+
+    p00 = UInt128(xlo) * UInt128(ylo)
+    p01 = UInt128(xlo) * UInt128(yhi)
+    p10 = UInt128(xhi) * UInt128(ylo)
+    p11 = UInt128(xhi) * UInt128(yhi)
+
+    carry1 = (p00 >> 64) + (p01 & PSEQ_UINT64_MASK128) +
+             (p10 & PSEQ_UINT64_MASK128)
+    limb0 = UInt64(p00 & PSEQ_UINT64_MASK128)
+    limb1 = UInt64(carry1 & PSEQ_UINT64_MASK128)
+
+    carry2 = (carry1 >> 64) + (p01 >> 64) + (p10 >> 64) +
+             (p11 & PSEQ_UINT64_MASK128)
+    limb2 = UInt64(carry2 & PSEQ_UINT64_MASK128)
+    limb3 = UInt64((p11 >> 64) + (carry2 >> 64))
+
+    fits = limb3 == 0 && limb2 == 0 &&
+           (limb1 < PSEQ_INT128_SIGN_LIMB ||
+            (negative && limb1 == PSEQ_INT128_SIGN_LIMB && limb0 == 0))
+    fits || throw(OverflowError("Int128 multiplication overflow"))
+
+    low_product = (UInt128(limb1) << 64) | UInt128(limb0)
+    result_bits = negative ? zero(UInt128) - low_product : low_product
+    return reinterpret(Int128, result_bits)
+end
+
+
 mutable struct PSeqKernel{C<:Integer}
     # Cache keys are immutable native integers. Coefficients use either Int128
     # for the fast path or BigInt for the exact fallback.
@@ -191,7 +238,7 @@ end
         throw(ArgumentError("sign must be ±1"))
 
     accumulator = get(dict, key, nothing)
-    product = Base.Checked.checked_mul(x, y)
+    product = pseq_checked_mul_int128(x, y)
 
     if accumulator === nothing
         dict[key] = sign == 1 ? product : Base.Checked.checked_sub(Int128(0), product)
@@ -213,7 +260,7 @@ end
 
 @inline pseq_coefficient_product!(
     ::PSeqKernel{Int128}, x::Int128, y::Int128
-)::Int128 = Base.Checked.checked_mul(x, y)
+)::Int128 = pseq_checked_mul_int128(x, y)
 
 @inline pseq_output_coefficient(::Type{BigInt}, value::BigInt) = deepcopy(value)
 @inline pseq_output_coefficient(::Type{Int128}, value::Int128) = BigInt(value)
