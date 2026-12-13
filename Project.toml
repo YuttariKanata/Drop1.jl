@@ -10,7 +10,7 @@ InPlace = "30c0c31a-b6ba-4aed-a015-13f3a1922ad4"
 InPlace = {url = "https://github.com/YuttariKanata/InPlace.jl", rev = "main"}
 
 [compat]
-julia = "1.11"
+julia = "1.12"
 
 [extras]
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
