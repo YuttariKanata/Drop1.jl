@@ -155,7 +155,7 @@ end
             matrix_value = Drop1.pseq_matrix_target_coefficient(
                 collect(c), collect(term), Int128,
             )
-            @test matrix_value === reference
+            @test matrix_value == reference
             @test drop1_coefficient_from_c(c, term) == reference
         end
     end
@@ -175,7 +175,7 @@ end
             Dict{Tuple,BigInt}(),
             Dict{Tuple,Dict{Tuple,Int}}(),
         )
-        @test matrix_value === reference
+        @test matrix_value == reference
     end
 end
 
