@@ -16,9 +16,9 @@ const PSEQ_INT128_SIGN_LIMB = UInt64(1) << 63
     xmag = x < 0 ? (~xbits + UInt128(1)) : xbits
     ymag = y < 0 ? (~ybits + UInt128(1)) : ybits
 
-    xlo = UInt64(xmag)
+    xlo = UInt64(xmag & PSEQ_UINT64_MASK128)
     xhi = UInt64(xmag >> 64)
-    ylo = UInt64(ymag)
+    ylo = UInt64(ymag & PSEQ_UINT64_MASK128)
     yhi = UInt64(ymag >> 64)
 
     p00 = UInt128(xlo) * UInt128(ylo)
