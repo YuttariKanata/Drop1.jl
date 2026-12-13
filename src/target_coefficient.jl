@@ -1,62 +1,294 @@
-"""
-    drop1_coefficient(index, term; coefficient_backend=:auto)
-    drop1_coefficient_from_c(c, term; coefficient_backend=:auto)
+# Direct coefficient recurrence from the defining recurrence for D(c).
+#
+# For a target word l, the x^q terms only change its last component, while
+# the y*x^(q-1) terms append e_q and therefore require q == last(l).
+# A and B are enumerated by their disjoint adjacent-pair blocks, not by masks
+# over all subsets of [length(c)].
 
-Drop1 の形式的展開における、指定した 1 項の整数係数だけを計算する。
-全展開の辞書は構築しない。戻り値は常に `BigInt`。
+function pseq_target_ab_walk!(
+    contributions::Dict{Tuple,Int},
+    child::Vector{T},
+    c::Tuple,
+    groups::Vector{Tuple{Int,Int}},
+    suffix_capacity::Vector{Int},
+    group_index::Int,
+    selected_count::Int,
+    b_count::Int,
+    q::Int,
+    evenodd::Bool,
+) where {T<:Integer}
+    selected_count > q && return nothing
+    remaining_capacity = group_index <= length(groups) ?
+        suffix_capacity[group_index] : 0
+    selected_count + remaining_capacity < q && return nothing
 
-`term` は 2 以上の整数からなる非空の添字。`coefficient_backend` は
-`:auto`（Int128 で計算し、overflow 時に BigInt で再計算）、
-`:int128`、`:bigint` を指定できる。
-"""
+    if group_index > length(groups)
+        selected_count == q || return nothing
+        sign = evenodd ?
+            (iseven(b_count) ? -1 : 1) :
+            (iseven(b_count) ? 1 : -1)
+        key = Tuple(child)
+        contributions[key] = Base.Checked.checked_add(
+            get(contributions, key, 0), sign,
+        )
+        return nothing
+    end
+
+    left, right = @inbounds groups[group_index]
+    old_length = length(child)
+
+    # Select neither A nor B at this block.
+    push!(child, @inbounds(c[left]))
+    if right != 0
+        push!(child, @inbounds(c[right]))
+    end
+    pseq_target_ab_walk!(
+        contributions, child, c, groups, suffix_capacity,
+        group_index + 1, selected_count, b_count, q, evenodd,
+    )
+    resize!(child, old_length)
+
+    if right != 0
+        left_value = @inbounds c[left]
+        right_value = @inbounds c[right]
+
+        # A can select a whole adjacent pair, and only when both entries are 1.
+        if selected_count + 2 <= q &&
+           isone(left_value) && isone(right_value)
+            pseq_target_ab_walk!(
+                contributions, child, c, groups, suffix_capacity,
+                group_index + 1, selected_count + 2, b_count, q, evenodd,
+            )
+        end
+
+        # B may select at most one position in the forbidden adjacent pair.
+        if selected_count < q && left_value > one(T)
+            push!(child, left_value - one(T))
+            push!(child, right_value)
+            pseq_target_ab_walk!(
+                contributions, child, c, groups, suffix_capacity,
+                group_index + 1, selected_count + 1, b_count + 1, q, evenodd,
+            )
+            resize!(child, old_length)
+        end
+
+        if selected_count < q && right_value > one(T)
+            push!(child, left_value)
+            push!(child, right_value - one(T))
+            pseq_target_ab_walk!(
+                contributions, child, c, groups, suffix_capacity,
+                group_index + 1, selected_count + 1, b_count + 1, q, evenodd,
+            )
+            resize!(child, old_length)
+        end
+    else
+        value = @inbounds c[left]
+        if selected_count < q && value > one(T)
+            push!(child, value - one(T))
+            pseq_target_ab_walk!(
+                contributions, child, c, groups, suffix_capacity,
+                group_index + 1, selected_count + 1, b_count + 1, q, evenodd,
+            )
+            resize!(child, old_length)
+        end
+    end
+
+    return nothing
+end
+
+function pseq_target_predecessors(
+    c::Tuple,
+    q::Int,
+    evenodd::Bool,
+    ::Type{T},
+) where {T<:Integer}
+    q >= 1 || throw(ArgumentError("q must be positive"))
+    n = length(c)
+    iseven(n) || error("target recurrence received an odd-length c state")
+
+    groups = Tuple{Int,Int}[]
+    if evenodd
+        # A-pairs and forbidden B-pairs: (2,3), (4,5), ..., (n-2,n-1).
+        # Positions 1 and n are singleton B blocks.
+        sizehint!(groups, n ÷ 2 + 1)
+        if n > 0
+            push!(groups, (1, 0))
+            for left in 2:2:(n - 2)
+                push!(groups, (left, left + 1))
+            end
+            push!(groups, (n, 0))
+        end
+    else
+        # A-pairs and forbidden B-pairs: (1,2), (3,4), ..., (n-1,n).
+        sizehint!(groups, n ÷ 2)
+        for left in 1:2:n
+            push!(groups, (left, left + 1))
+        end
+    end
+
+    group_count = length(groups)
+    suffix_capacity = zeros(Int, group_count + 1)
+    for i in group_count:-1:1
+        left, right = @inbounds groups[i]
+        capacity = if right == 0
+            (@inbounds(c[left])) > one(T) ? 1 : 0
+        elseif isone(@inbounds(c[left])) && isone(@inbounds(c[right]))
+            2
+        elseif (@inbounds(c[left])) > one(T) || (@inbounds(c[right])) > one(T)
+            1
+        else
+            0
+        end
+        suffix_capacity[i] = suffix_capacity[i + 1] + capacity
+    end
+
+    contributions = Dict{Tuple,Int}()
+    child = Vector{T}()
+    sizehint!(child, n)
+    pseq_target_ab_walk!(
+        contributions, child, c, groups, suffix_capacity,
+        1, 0, 0, q, evenodd,
+    )
+    filter!(pair -> !iszero(pair.second), contributions)
+    return contributions
+end
+
+@inline function pseq_target_accumulate(
+    ::Type{Int128},
+    total::Int128,
+    value::Int128,
+    multiplicity::Int,
+)
+    product = Base.Checked.checked_mul(value, Int128(multiplicity))
+    return Base.Checked.checked_add(total, product)
+end
+
+@inline function pseq_target_accumulate(
+    ::Type{BigInt},
+    total::BigInt,
+    value::BigInt,
+    multiplicity::Int,
+)
+    if multiplicity == 1
+        InPlace.add!(total, total, value)
+    elseif multiplicity == -1
+        InPlace.sub!(total, total, value)
+    else
+        InPlace.addmul!(total, value, BigInt(multiplicity))
+    end
+    return total
+end
+
+function pseq_target_predecessors_cached!(
+    cache::Dict{Tuple,Dict{Tuple,Int}},
+    c::Tuple,
+    q::Int,
+    evenodd::Bool,
+    ::Type{T},
+) where {T<:Integer}
+    key = (c, q, evenodd)
+    return get!(cache, key) do
+        pseq_target_predecessors(c, q, evenodd, T)
+    end
+end
+
+function pseq_target_coefficient_recursive(
+    c::Tuple,
+    term::Tuple,
+    ::Type{T},
+    ::Type{C},
+    coefficient_cache::Dict{Tuple,C},
+    predecessor_cache::Dict{Tuple,Dict{Tuple,Int}},
+) where {T<:Integer,C<:Integer}
+    key = (c, term)
+    cached = get(coefficient_cache, key, nothing)
+    cached === nothing || return cached
+
+    if isempty(c)
+        result = isempty(term) ? one(C) : zero(C)
+        coefficient_cache[key] = result
+        return result
+    elseif isempty(term)
+        coefficient_cache[key] = zero(C)
+        return zero(C)
+    elseif length(c) == 1 && isone(c[1])
+        result = isempty(term) ? one(C) : zero(C)
+        coefficient_cache[key] = result
+        return result
+    end
+
+    last_target = term[end]
+    prefix = Base.front(term)
+    total = zero(C)
+
+    # D(c') * x^q: decrease the last target component by q.
+    # This branch is empty when the last target component is 2.
+    qmax = Int(min(last_target - convert(T, 2), convert(T, length(c))))
+    for q in 1:qmax
+        predecessors = pseq_target_predecessors_cached!(
+            predecessor_cache, c, q, true, T,
+        )
+        isempty(predecessors) && continue
+        next_term = (prefix..., last_target - convert(T, q))
+
+        for (child, multiplicity) in predecessors
+            value = pseq_target_coefficient_recursive(
+                child, next_term, T, C,
+                coefficient_cache, predecessor_cache,
+            )
+            iszero(value) && continue
+            total = pseq_target_accumulate(C, total, value, multiplicity)
+        end
+    end
+
+    # D(c') * e_q: the final target component must equal q.
+    if last_target <= length(c)
+        q = Int(last_target)
+
+        # Even-odd A, sign (-1)^(|B|-1).
+        predecessors = pseq_target_predecessors_cached!(
+            predecessor_cache, c, q, true, T,
+        )
+        for (child, multiplicity) in predecessors
+            value = pseq_target_coefficient_recursive(
+                child, prefix, T, C,
+                coefficient_cache, predecessor_cache,
+            )
+            iszero(value) && continue
+            total = pseq_target_accumulate(C, total, value, multiplicity)
+        end
+
+        # Odd-even A, sign (-1)^|B|.
+        predecessors = pseq_target_predecessors_cached!(
+            predecessor_cache, c, q, false, T,
+        )
+        for (child, multiplicity) in predecessors
+            value = pseq_target_coefficient_recursive(
+                child, prefix, T, C,
+                coefficient_cache, predecessor_cache,
+            )
+            iszero(value) && continue
+            total = pseq_target_accumulate(C, total, value, multiplicity)
+        end
+    end
+
+    coefficient_cache[key] = total
+    return total
+end
+
 function pseq_target_coefficient(
     weights::Vector{T},
     term::Vector{T},
     ::Type{C},
 ) where {T<:Integer,C<:Integer}
-    pool = PSeqPool{T}(; small_value_limit=Int(min(maximum(weights), 16)))
-    root_id = pseq_intern_sequence!(pool, weights)
-    kernel = PSeqKernel(T, C)
-    workspace = PSeqTransitionWorkspace(C)
-    state_weights = T[]
-
-    current = Dict{Int,C}(root_id => one(C))
-    following = Dict{Int,C}()
-
-    for target_label in Iterators.reverse(term)
-        empty!(following)
-
-        for (state_id, state_coefficient) in current
-            iszero(state_coefficient) && continue
-            state_node = @inbounds pool.nodes[state_id]
-            state_node.total < target_label && continue
-
-            pseq_state_weights!(state_weights, pool, state_id)
-            edges = pseq_transitions!(
-                workspace,
-                state_weights,
-                state_node.total,
-                pool,
-                kernel;
-                target_final_weight=target_label,
-            )
-
-            for (edge_key, edge_coefficient) in edges
-                pseq_accumulate_product!(
-                    following,
-                    edge_key.child_id,
-                    state_coefficient,
-                    edge_coefficient,
-                    1,
-                )
-            end
-        end
-
-        filter!(pair -> !iszero(pair.second), following)
-        isempty(following) && return BigInt(0)
-        current, following = following, current
-    end
-
-    coefficient = get(current, PSEQ_EMPTY_ID, zero(C))
-    return pseq_output_coefficient(C, coefficient)
+    coefficient_cache = Dict{Tuple,C}()
+    predecessor_cache = Dict{Tuple,Dict{Tuple,Int}}()
+    return pseq_target_coefficient_recursive(
+        Tuple(weights),
+        Tuple(term),
+        T,
+        C,
+        coefficient_cache,
+        predecessor_cache,
+    )
 end
