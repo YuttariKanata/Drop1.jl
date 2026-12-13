@@ -85,7 +85,7 @@ end
         end
     elseif C === BigInt
         accumulator = @inbounds layer.values[slot]
-        InPlace.add!(accumulator, accumulator, value)
+        InPlace.@inplace accumulator += value
     else
         @inbounds layer.values[slot] =
             Base.Checked.checked_add(layer.values[slot], value)
@@ -109,14 +109,14 @@ end
     if C === BigInt
         if fresh
             owned = deepcopy(value)
-            sign == -1 && InPlace.neg!(owned, owned)
+            sign == -1 && InPlace.@inplace owned = -owned
             @inbounds layer.values[slot] = owned
         elseif sign == 1
             accumulator = @inbounds layer.values[slot]
-            InPlace.add!(accumulator, accumulator, value)
+            InPlace.@inplace accumulator += value
         else
             accumulator = @inbounds layer.values[slot]
-            InPlace.sub!(accumulator, accumulator, value)
+            InPlace.@inplace accumulator -= value
         end
     else
         if fresh
@@ -150,15 +150,15 @@ end
     if C === BigInt
         if fresh
             product = BigInt(0)
-            InPlace.mul!(product, x, y)
-            sign == -1 && InPlace.neg!(product, product)
+            InPlace.@inplace product = x * y
+            sign == -1 && InPlace.@inplace product = -product
             @inbounds layer.values[slot] = product
         elseif sign == 1
             accumulator = @inbounds layer.values[slot]
-            InPlace.addmul!(accumulator, x, y)
+            pseq_bigint_accumulate_product!(accumulator, x, y, 1)
         else
             accumulator = @inbounds layer.values[slot]
-            InPlace.submul!(accumulator, x, y)
+            pseq_bigint_accumulate_product!(accumulator, x, y, -1)
         end
     else
         product = C === Int128 ? pseq_checked_mul_int128(x, y) :

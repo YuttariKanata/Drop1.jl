@@ -129,7 +129,7 @@ Base.hash(key::PSeqEdgeKey, h::UInt) =
     if accumulator === nothing
         dict[key] = deepcopy(value)
     else
-        InPlace.add!(accumulator, accumulator, value)
+        InPlace.@inplace accumulator += value
     end
     return nothing
 end
@@ -142,7 +142,7 @@ end
     if accumulator === nothing
         dict[key] = value
     else
-        InPlace.add!(accumulator, accumulator, value)
+        InPlace.@inplace accumulator += value
     end
     return nothing
 end
@@ -157,12 +157,12 @@ end
     accumulator = get(dict, key, nothing)
     if accumulator === nothing
         owned = deepcopy(value)
-        sign == -1 && InPlace.neg!(owned, owned)
+        sign == -1 && InPlace.@inplace owned = -owned
         dict[key] = owned
     elseif sign == 1
-        InPlace.add!(accumulator, accumulator, value)
+        InPlace.@inplace accumulator += value
     else
-        InPlace.sub!(accumulator, accumulator, value)
+        InPlace.@inplace accumulator -= value
     end
     return nothing
 end
@@ -177,13 +177,30 @@ end
     accumulator = get(dict, key, nothing)
     if accumulator === nothing
         product = BigInt(0)
-        InPlace.mul!(product, x, y)
-        sign == -1 && InPlace.neg!(product, product)
+        InPlace.@inplace product = x * y
+        sign == -1 && InPlace.@inplace product = -product
         dict[key] = product
     elseif sign == 1
-        InPlace.addmul!(accumulator, x, y)
+        pseq_bigint_accumulate_product!(accumulator, x, y, 1)
     else
-        InPlace.submul!(accumulator, x, y)
+        pseq_bigint_accumulate_product!(accumulator, x, y, -1)
+    end
+    return nothing
+end
+
+# InPlace.jl has no fused addmul!/submul! API. Reuse a BigInt temporary
+# for the product, then update the exclusively-owned accumulator in place.
+@inline function pseq_bigint_accumulate_product!(
+    accumulator::BigInt, x::BigInt, y::BigInt, sign::Int,
+)::Nothing
+    (sign == 1 || sign == -1) ||
+        throw(ArgumentError("sign must be ±1"))
+    product = BigInt(0)
+    InPlace.@inplace product = x * y
+    if sign == 1
+        InPlace.@inplace accumulator += product
+    else
+        InPlace.@inplace accumulator -= product
     end
     return nothing
 end
@@ -254,7 +271,7 @@ end
     kernel::PSeqKernel{BigInt}, x::BigInt, y::BigInt
 )::BigInt
     product = BigInt(0)
-    InPlace.mul!(product, x, y)
+    InPlace.@inplace product = x * y
     return product
 end
 
