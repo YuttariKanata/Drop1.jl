@@ -62,20 +62,36 @@ function pseq_star_accumulate_product!(
     return nothing
 end
 
+@inline function pseq_star_state_total(
+    pool::PSeqPool{T},
+    state_id::Int,
+    virtual_root_id::Int,
+    virtual_root_total::Union{Nothing,T},
+) where {T<:Integer}
+    state_id == virtual_root_id && virtual_root_total !== nothing &&
+        return virtual_root_total
+    return (@inbounds pool.nodes[state_id]).total
+end
+
 function pseq_weighted_determinize_star_dict(
     graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
     root_id::Int,
     pool::PSeqPool{T},
-    ::Type{C},
+    ::Type{C};
+    virtual_root_total::Union{Nothing,T}=nothing,
 ) where {T<:Integer,C<:Integer}
     haskey(graph, root_id) || throw(ArgumentError("root state is absent from the automaton"))
     haskey(graph, PSEQ_EMPTY_ID) || throw(ArgumentError("empty state is absent from the automaton"))
+    root_id < 1 && virtual_root_total === nothing &&
+        throw(ArgumentError("virtual_root_total is required for a virtual root"))
 
     # Every NFA edge strictly decreases total weight. This global order is a
     # topological order for solving h + hA = vA without constructing A(I+A)^-1.
     state_order = collect(keys(graph))
     sort!(state_order; by=state_id -> (
-        -(@inbounds pool.nodes[state_id]).total,
+        -pseq_star_state_total(
+            pool, state_id, root_id, virtual_root_total,
+        ),
         state_id,
     ))
 
@@ -91,9 +107,13 @@ function pseq_weighted_determinize_star_dict(
         state_key = state_keys[cursor]
         max_subset_width = max(max_subset_width, length(state_key.entries))
 
-        source_weight = (@inbounds pool.nodes[first(state_key.entries).first]).total
+        source_weight = pseq_star_state_total(
+            pool, first(state_key.entries).first, root_id, virtual_root_total,
+        )
         for entry in state_key.entries
-            state_weight = (@inbounds pool.nodes[entry.first]).total
+            state_weight = pseq_star_state_total(
+                pool, entry.first, root_id, virtual_root_total,
+            )
             state_weight == source_weight ||
                 error("star determinization subset mixes different total weights")
         end
@@ -134,7 +154,9 @@ function pseq_weighted_determinize_star_dict(
         groups = Dict{T,Dict{Int,C}}()
         for (target_id, coefficient) in rhs
             iszero(coefficient) && continue
-            target_weight = (@inbounds pool.nodes[target_id]).total
+            target_weight = pseq_star_state_total(
+                pool, target_id, root_id, virtual_root_total,
+            )
             label = source_weight - target_weight
             label >= convert(T, 2) ||
                 error("star closure produced a forbidden output label $label")
