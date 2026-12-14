@@ -1198,13 +1198,14 @@ function pseq_star_build_online_linear_automaton(
     root_key = pseq_weighted_state_key(
         Pair{Int,C}[csr.root_slot => one(C)],
     )
-    root_layer = get!(layers, virtual_root_total) do
+    root_total = @inbounds csr.state_totals[csr.root_slot]
+    root_layer = get!(layers, root_total) do
         PSeqStarLinearLayer(C)
     end
     _, root_is_new = pseq_star_linear_layer_insert!(root_layer, root_key, 1)
     root_is_new || error("failed to initialize the star linear basis")
     push!(basis_keys, root_key)
-    push!(basis_totals, virtual_root_total)
+    push!(basis_totals, root_total)
     push!(linear_nodes, PSeqStarLinearNode(zero(Q), PSeqStarLinearBranch[]))
     pseq_star_heap_push!(pending, 1, basis_totals)
 
