@@ -118,3 +118,43 @@ end
         end
     end
 end
+
+
+@testset "Fused star input DAG and output determinization" begin
+    examples = (
+        (2,),
+        (3, 1, 2),
+        (1, 1, 2),
+        (2, 1, 1, 2),
+        (2, 2, 2, 2),
+        (1, 1, 1, 2),
+        (4, 1, 3, 1, 2),
+        (2, 1, 3, 1, 1, 2),
+    )
+
+    for index in examples
+        fused = drop1_star(index)
+        reference = drop1_star_reference(index)
+        @test fused == reference
+        @test all(all(>=(2), term) for term in keys(fused))
+        @test all(sum(term) == sum(index) for term in keys(fused))
+    end
+
+    for total in 3:8
+        candidates = Tuple[]
+        pseq_positive_compositions!(
+            candidates, Int[], total,
+            prefix -> prefix[end] >= 2,
+        )
+        for index in candidates
+            @test drop1_star(index) == drop1_star_reference(index)
+        end
+    end
+
+    _, stats = drop1_star((3, 1, 2); with_stats=true)
+    @test stats.input_dag_states > 0
+    @test stats.input_dag_edges > 0
+    @test stats.root_transition_edges > 0
+    @test stats.recursive_states > 0
+    @test stats.trie_states > 0
+end
