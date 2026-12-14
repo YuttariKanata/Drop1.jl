@@ -157,6 +157,11 @@ end
     @test stats.root_transition_edges > 0
     @test stats.recursive_states > 0
     @test stats.trie_states > 0
+    @test stats.determinize_storage == :star_sparse_spa
+    @test stats.csr_states > 0
+    @test stats.csr_edges > 0
+    @test stats.determinize_processed_states > 0
+    @test stats.max_active_width > 0
 end
 
 
