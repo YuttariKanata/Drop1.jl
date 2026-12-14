@@ -254,10 +254,14 @@ mutable struct PSeqMatrixTargetStats
     child_collisions::Int
     cancelled_child_states::Int
     recursive_edges::Int
+    frontier_states::Int
+    frontier_collisions::Int
+    frontier_cancelled_states::Int
+    frontier_peak::Int
 end
 
 PSeqMatrixTargetStats() =
-    PSeqMatrixTargetStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    PSeqMatrixTargetStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
 mutable struct PSeqMatrixTargetContext{C<:Integer,T<:Integer}
     target::Vector{Int}
@@ -660,34 +664,13 @@ function pseq_matrix_target_allocate!(
     return nothing
 end
 
-function pseq_matrix_target_recursive!(
+function pseq_matrix_target_children!(
     ctx::PSeqMatrixTargetContext{C},
     c::Tuple{Vararg{T}},
     target_index::Int,
-)::C where {C<:Integer,T<:Integer}
+    child_coefficients::Dict{Tuple,C},
+)::Nothing where {C<:Integer,T<:Integer}
     stats = ctx.stats
-    stats.recursive_calls += 1
-
-    if ctx.canonicalize
-        canonical = pseq_matrix_canonical_state(c)
-        if canonical != c
-            stats.canonicalized_states += 1
-            c = canonical
-        end
-    end
-
-    if target_index == 0
-        return isempty(c) ? one(C) : zero(C)
-    elseif isempty(c)
-        return zero(C)
-    end
-
-    cached = get(ctx.coefficient_cache, c, nothing)
-    if cached !== nothing
-        stats.memo_hits += 1
-        return cached
-    end
-
     n = length(c)
     target_weight = @inbounds ctx.target[target_index]
     groups = get!(ctx.pattern_cache, n) do
@@ -696,7 +679,7 @@ function pseq_matrix_target_recursive!(
 
     max_dominoes = min(n ÷ 2, target_weight ÷ 2)
     a = zeros(Int, n)
-    child_coefficients = Dict{Tuple,C}()
+    empty!(child_coefficients)
 
     for dominoes in 0:max_dominoes
         for pattern in @inbounds groups[dominoes + 1]
@@ -737,6 +720,42 @@ function pseq_matrix_target_recursive!(
         end
     end
 
+    return nothing
+end
+
+function pseq_matrix_target_recursive!(
+    ctx::PSeqMatrixTargetContext{C},
+    c::Tuple{Vararg{T}},
+    target_index::Int,
+)::C where {C<:Integer,T<:Integer}
+    stats = ctx.stats
+    stats.recursive_calls += 1
+
+    if ctx.canonicalize
+        canonical = pseq_matrix_canonical_state(c)
+        if canonical != c
+            stats.canonicalized_states += 1
+            c = canonical
+        end
+    end
+
+    if target_index == 0
+        return isempty(c) ? one(C) : zero(C)
+    elseif isempty(c)
+        return zero(C)
+    end
+
+    cached = get(ctx.coefficient_cache, c, nothing)
+    if cached !== nothing
+        stats.memo_hits += 1
+        return cached
+    end
+
+    child_coefficients = Dict{Tuple,C}()
+    pseq_matrix_target_children!(
+        ctx, c, target_index, child_coefficients,
+    )
+
     total = zero(C)
     for (child, local_coefficient) in child_coefficients
         if iszero(local_coefficient)
@@ -758,6 +777,68 @@ function pseq_matrix_target_recursive!(
     return total
 end
 
+function pseq_matrix_target_forward!(
+    ctx::PSeqMatrixTargetContext{C},
+    root::Tuple{Vararg{T}},
+    target_index::Int,
+)::C where {C<:Integer,T<:Integer}
+    stats = ctx.stats
+    isempty(root) && return zero(C)
+
+    initial = root
+    if ctx.canonicalize
+        canonical = pseq_matrix_canonical_state(initial)
+        if canonical != initial
+            stats.canonicalized_states += 1
+            initial = canonical
+        end
+    end
+
+    frontier = Dict{Tuple,C}(initial => one(C))
+    next_frontier = Dict{Tuple,C}()
+    child_coefficients = Dict{Tuple,C}()
+
+    for current_target_index in target_index:-1:1
+        isempty(frontier) && return zero(C)
+        stats.frontier_peak = max(stats.frontier_peak, length(frontier))
+        stats.frontier_states += length(frontier)
+
+        for (state, path_coefficient) in frontier
+            pseq_matrix_target_children!(
+                ctx, state, current_target_index, child_coefficients,
+            )
+
+            for (child, local_coefficient) in child_coefficients
+                if iszero(local_coefficient)
+                    stats.cancelled_child_states += 1
+                    continue
+                end
+
+                stats.recursive_edges += 1
+                contribution = pseq_matrix_accumulate_product(
+                    C, zero(C), path_coefficient, local_coefficient, 1,
+                )
+                if pseq_matrix_add_child_coefficient!(
+                    C, next_frontier, child, contribution,
+                )
+                    stats.frontier_collisions += 1
+                end
+            end
+        end
+
+        for value in values(next_frontier)
+            iszero(value) && (stats.frontier_cancelled_states += 1)
+        end
+        filter!(pair -> !iszero(pair.second), next_frontier)
+        isempty(next_frontier) && return zero(C)
+
+        frontier, next_frontier = next_frontier, frontier
+        empty!(next_frontier)
+    end
+
+    return get(frontier, (), zero(C))
+end
+
 # For a fixed target, every peeled column a has |a| equal to its final
 # component k: E_1(c) is the highest-weight part, so only the leading x term
 # of p_{A,a}(x), of degree |a|-1, contributes.  Consequently |c| determines
@@ -769,6 +850,7 @@ function pseq_matrix_target_coefficient(
     with_stats::Bool=false,
     canonicalize::Bool=true,
     prune_support::Bool=true,
+    algorithm::Symbol=:forward,
 ) where {T<:Integer,C<:Integer}
     isempty(term) && return zero(C)
     length(weights) <= 24 || return nothing
@@ -782,14 +864,25 @@ function pseq_matrix_target_coefficient(
     context.target = target
     context.dp_left = zeros(C, max_target + 1)
     context.dp_right = zeros(C, max_target + 1)
-    result = pseq_matrix_target_recursive!(
-        context, Tuple(weights), length(target),
-    )
+    result = if algorithm === :forward
+        pseq_matrix_target_forward!(
+            context, Tuple(weights), length(target),
+        )
+    elseif algorithm === :recursive
+        pseq_matrix_target_recursive!(
+            context, Tuple(weights), length(target),
+        )
+    else
+        throw(ArgumentError("algorithm must be :forward or :recursive"))
+    end
 
     with_stats || return result
     stats = context.stats
+    unique_states = algorithm === :forward ?
+        stats.frontier_states : length(context.coefficient_cache)
     return result, (
-        unique_states=length(context.coefficient_cache),
+        algorithm=algorithm,
+        unique_states=unique_states,
         recursive_calls=stats.recursive_calls,
         memo_hits=stats.memo_hits,
         canonicalized_states=stats.canonicalized_states,
@@ -802,5 +895,9 @@ function pseq_matrix_target_coefficient(
         child_collisions=stats.child_collisions,
         cancelled_child_states=stats.cancelled_child_states,
         recursive_edges=stats.recursive_edges,
+        frontier_states=stats.frontier_states,
+        frontier_collisions=stats.frontier_collisions,
+        frontier_cancelled_states=stats.frontier_cancelled_states,
+        frontier_peak=stats.frontier_peak,
     )
 end
