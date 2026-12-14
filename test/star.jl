@@ -357,6 +357,32 @@ end
     @test f3_coordinates == [1 => -1//2, 2 => 1//1]
     @test fractional_layer.inverse_denominator == 2
     @test fractional_layer.inverse_numerator == BigInt[1 -1; 0 2]
+
+    # Keep the adjugate/determinant scale intact. The first two basis rows
+    # produce A = 2I, whose adjugate and determinant share a factor 2.
+    # Reducing that factor would make the next block update non-integral.
+    determinant_layer = Drop1.PSeqStarLinearLayer(Int128)
+    d1 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 2, 3 => 1],
+    )
+    d2 = Drop1.pseq_weighted_state_key(Pair{Int,Int128}[2 => 2])
+    d3 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 1, 3 => 1],
+    )
+    _, d1_new = Drop1.pseq_star_linear_layer_insert!(determinant_layer, d1, 1)
+    _, d2_new = Drop1.pseq_star_linear_layer_insert!(determinant_layer, d2, 2)
+    @test d1_new
+    @test d2_new
+    @test determinant_layer.inverse_denominator == 4
+    @test determinant_layer.inverse_numerator == BigInt[2 0; 0 2]
+
+    d3_coordinates, d3_new =
+        Drop1.pseq_star_linear_layer_insert!(determinant_layer, d3, 3)
+    @test d3_new
+    @test d3_coordinates == [3 => 1//1]
+    @test determinant_layer.inverse_denominator == 2
+    @test determinant_layer.inverse_numerator ==
+          BigInt[2 0 -2; 0 1 0; -2 0 4]
 end
 
 

@@ -937,25 +937,6 @@ end
     return BigInt(0)
 end
 
-function pseq_star_normalize_integer_inverse!(
-    numerator::Matrix{BigInt},
-    denominator::BigInt,
-)
-    common = abs(denominator)
-    for value in numerator
-        common = gcd(common, value)
-        isone(common) && return denominator
-    end
-
-    if common > 1
-        for i in eachindex(numerator)
-            numerator[i] ÷= common
-        end
-        denominator ÷= common
-    end
-    return denominator
-end
-
 function pseq_star_linear_layer_insert!(
     layer::PSeqStarLinearLayer{C},
     key::PSeqWeightedStateKey{C},
@@ -1073,9 +1054,10 @@ function pseq_star_linear_layer_insert!(
     end
     inverse_new[rank + 1, rank + 1] = inverse_denominator
 
-    denominator_new = pseq_star_normalize_integer_inverse!(
-        inverse_new, schur_numerator,
-    )
+    # Keep the determinant scale: inverse_numerator remains adj(A)
+    # and inverse_denominator remains det(A). Dividing by a common factor
+    # would preserve the quotient but break the exact block-update divisibility.
+    denominator_new = schur_numerator
     layer.inverse_numerator = inverse_new
     layer.inverse_denominator = denominator_new
     push!(layer.pivot_columns, new_pivot)
