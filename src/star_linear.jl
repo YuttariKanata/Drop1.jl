@@ -1656,8 +1656,6 @@ function pseq_run_star_linear(
         closure_processed_states=linear.closure_processed_states,
         max_subset_width=linear.max_subset_width,
         max_active_width=linear.max_active_width,
-        csr_states=linear.csr_states,
-        csr_edges=linear.csr_edges,
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
         output_terms=length(result),
         materializer=materialize_stats,
