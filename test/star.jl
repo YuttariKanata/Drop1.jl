@@ -261,3 +261,42 @@ end
     @test all(layer.exact_span_verified for layer in diagnostic.layers)
     @test all(layer.ambient_nfa_states > 0 for layer in diagnostic.layers)
 end
+
+
+@testset "Exact basis-compressed star weighted automaton" begin
+    examples = (
+        (3, 1, 2),
+        (2, 1, 1, 2),
+        (2, 2, 2, 2),
+        (4, 1, 3, 1, 2),
+        (2, 1, 3, 1, 1, 2),
+    )
+
+    for index in examples
+        @test drop1_star_linear(index) == drop1_star(index)
+        @test drop1_star_linear(
+            index; coefficient_backend=:bigint,
+        ) == drop1_star_linear(
+            index; coefficient_backend=:int128,
+        )
+    end
+
+    for total in 3:8
+        candidates = Tuple[]
+        pseq_positive_compositions!(
+            candidates, Int[], total,
+            prefix -> prefix[end] >= 2,
+        )
+        for index in candidates
+            @test drop1_star_linear(index) == drop1_star(index)
+        end
+    end
+
+    result, stats = drop1_star_linear((3, 1, 2); with_stats=true)
+    @test result == drop1_star((3, 1, 2))
+    @test stats.linear_states == stats.exact_rank
+    @test stats.linear_states == 5
+    @test stats.linear_edges > 0
+    @test stats.determinized_states == 5
+    @test stats.output_terms == length(result)
+end
