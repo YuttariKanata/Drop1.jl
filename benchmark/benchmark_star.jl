@@ -1,6 +1,5 @@
 using BenchmarkTools
 using Drop1
-using Printf
 
 function benchmark_star_case(label, index; samples::Int=20)
     fused = drop1_star(index)
@@ -20,10 +19,10 @@ function benchmark_star_case(label, index; samples::Int=20)
         rpad(label, 18),
         lpad(string(length(index)), 7),
         lpad(string(length(fused)), 10),
-        lpad(@sprintf("%.3f", ordinary_time), 13),
-        lpad(@sprintf("%.3f", fused_time), 13),
-        lpad(@sprintf("%.3f", reference_time), 14),
-        lpad(@sprintf("%.2f", fused_time / ordinary_time), 12),
+        lpad(string(round(ordinary_time; digits=3)), 13),
+        lpad(string(round(fused_time; digits=3)), 13),
+        lpad(string(round(reference_time; digits=3)), 14),
+        lpad(string(round(fused_time / ordinary_time; digits=2)), 12),
     )
     return (
         ordinary=ordinary_trial,
