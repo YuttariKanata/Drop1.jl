@@ -888,3 +888,391 @@ function drop1_star(
         )
     end
 end
+
+
+# CSR representation and sparse active-state solver for the star transform.
+# This is the SPA-style path: only touched NFA states are processed, ordered
+# by descending remaining weight. No dense transitive-closure matrix is built.
+
+struct PSeqStarCsrEdge{C<:Integer}
+    child_slot::Int
+    coefficient::C
+end
+
+struct PSeqStarCsr{T<:Integer,C<:Integer}
+    state_ids::Vector{Int}
+    state_totals::Vector{T}
+    offsets::Vector{Int}
+    edges::Vector{PSeqStarCsrEdge{C}}
+    root_slot::Int
+    terminal_slot::Int
+end
+
+mutable struct PSeqStarDeterminizeWorkspace{C<:Integer}
+    values::Vector{C}
+    stamps::Vector{UInt32}
+    touched::Vector{Int}
+    heap::Vector{Int}
+    epoch::UInt32
+end
+
+function PSeqStarDeterminizeWorkspace(::Type{C}, state_count::Int) where {C<:Integer}
+    return PSeqStarDeterminizeWorkspace{C}(
+        Vector{C}(undef, state_count),
+        zeros(UInt32, state_count),
+        Int[],
+        Int[],
+        UInt32(1),
+    )
+end
+
+function pseq_build_star_csr(
+    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
+    root_id::Int,
+    pool::PSeqPool{T};
+    virtual_root_total::Union{Nothing,T}=nothing,
+) where {T<:Integer,C<:Integer}
+    state_ids = sort!(collect(keys(graph)))
+    state_slots = Dict{Int,Int}()
+    sizehint!(state_slots, length(state_ids))
+    for (slot, state_id) in enumerate(state_ids)
+        state_slots[state_id] = slot
+    end
+
+    state_totals = Vector{T}(undef, length(state_ids))
+    for (slot, state_id) in enumerate(state_ids)
+        state_totals[slot] = pseq_star_state_total(
+            pool, state_id, root_id, virtual_root_total,
+        )
+    end
+
+    offsets = Vector{Int}(undef, length(state_ids) + 1)
+    edges = PSeqStarCsrEdge{C}[]
+    edge_count = sum(length, values(graph); init=0)
+    sizehint!(edges, edge_count)
+
+    for (slot, state_id) in enumerate(state_ids)
+        offsets[slot] = length(edges) + 1
+        source_total = @inbounds state_totals[slot]
+
+        for edge in (@inbounds graph[state_id])
+            child_slot = get(state_slots, edge.child_id, 0)
+            child_slot != 0 ||
+                error("star CSR edge points to an unknown state")
+            child_total = @inbounds state_totals[child_slot]
+            label = @inbounds pool.values[edge.label_id]
+            source_total - child_total == label ||
+                error("star NFA edge label does not equal the total-weight drop")
+            label >= convert(T, 2) ||
+                error("star NFA contains a forbidden edge label")
+            push!(edges, PSeqStarCsrEdge{C}(
+                child_slot, edge.coefficient,
+            ))
+        end
+    end
+    offsets[end] = length(edges) + 1
+
+    root_slot = get(state_slots, root_id, 0)
+    root_slot != 0 || error("star CSR root is missing")
+    terminal_slot = get(state_slots, PSEQ_EMPTY_ID, 0)
+    terminal_slot != 0 || error("star CSR terminal state is missing")
+
+    return PSeqStarCsr{T,C}(
+        state_ids, state_totals, offsets, edges, root_slot, terminal_slot,
+    )
+end
+
+@inline function pseq_star_higher_priority(
+    a::Int,
+    b::Int,
+    totals::Vector{T},
+) where {T<:Integer}
+    wa = @inbounds totals[a]
+    wb = @inbounds totals[b]
+    return wa > wb || (wa == wb && a < b)
+end
+
+function pseq_star_heap_push!(
+    heap::Vector{Int},
+    slot::Int,
+    totals::Vector{T},
+) where {T<:Integer}
+    push!(heap, slot)
+    child = length(heap)
+    while child > 1
+        parent = child >>> 1
+        pseq_star_higher_priority(
+            @inbounds(heap[child]), @inbounds(heap[parent]), totals,
+        ) || break
+        heap[child], heap[parent] = heap[parent], heap[child]
+        child = parent
+    end
+    return nothing
+end
+
+function pseq_star_heap_pop!(
+    heap::Vector{Int},
+    totals::Vector{T},
+) where {T<:Integer}
+    isempty(heap) && throw(ArgumentError("cannot pop an empty star heap"))
+    result = @inbounds heap[1]
+    last_slot = pop!(heap)
+
+    if !isempty(heap)
+        @inbounds heap[1] = last_slot
+        parent = 1
+        while true
+            left = parent << 1
+            left > length(heap) && break
+            right = left + 1
+            best = right <= length(heap) &&
+                pseq_star_higher_priority(
+                    @inbounds(heap[right]), @inbounds(heap[left]), totals,
+                ) ? right : left
+            pseq_star_higher_priority(
+                @inbounds(heap[best]), @inbounds(heap[parent]), totals,
+            ) || break
+            heap[parent], heap[best] = heap[best], heap[parent]
+            parent = best
+        end
+    end
+    return result
+end
+
+function pseq_star_workspace_reset!(workspace::PSeqStarDeterminizeWorkspace)
+    if workspace.epoch == typemax(UInt32)
+        fill!(workspace.stamps, zero(UInt32))
+        workspace.epoch = one(UInt32)
+    else
+        workspace.epoch += one(UInt32)
+    end
+    empty!(workspace.touched)
+    empty!(workspace.heap)
+    return nothing
+end
+
+@inline function pseq_star_workspace_slot!(
+    workspace::PSeqStarDeterminizeWorkspace,
+    slot::Int,
+    totals::Vector{T},
+) where {T<:Integer}
+    fresh = (@inbounds workspace.stamps[slot]) != workspace.epoch
+    if fresh
+        @inbounds workspace.stamps[slot] = workspace.epoch
+        push!(workspace.touched, slot)
+        pseq_star_heap_push!(workspace.heap, slot, totals)
+    end
+    return fresh
+end
+
+@inline function pseq_star_workspace_accumulate!(
+    workspace::PSeqStarDeterminizeWorkspace{C},
+    slot::Int,
+    value::C,
+    sign::Int,
+    totals::Vector{T},
+) where {C<:Integer,T<:Integer}
+    iszero(value) && return nothing
+    fresh = pseq_star_workspace_slot!(workspace, slot, totals)
+
+    if C === BigInt
+        if fresh
+            owned = deepcopy(value)
+            sign == -1 && InPlace.neg!(owned, owned)
+            @inbounds workspace.values[slot] = owned
+        elseif sign == 1
+            accumulator = @inbounds workspace.values[slot]
+            InPlace.add!(accumulator, accumulator, value)
+        else
+            accumulator = @inbounds workspace.values[slot]
+            InPlace.sub!(accumulator, accumulator, value)
+        end
+    else
+        if fresh
+            @inbounds workspace.values[slot] = sign == 1 ? value :
+                Base.Checked.checked_sub(zero(C), value)
+        elseif sign == 1
+            @inbounds workspace.values[slot] =
+                Base.Checked.checked_add(workspace.values[slot], value)
+        else
+            @inbounds workspace.values[slot] =
+                Base.Checked.checked_sub(workspace.values[slot], value)
+        end
+    end
+    return nothing
+end
+
+@inline function pseq_star_workspace_accumulate_product!(
+    workspace::PSeqStarDeterminizeWorkspace{C},
+    slot::Int,
+    x::C,
+    y::C,
+    sign::Int,
+    totals::Vector{T},
+) where {C<:Integer,T<:Integer}
+    (iszero(x) || iszero(y)) && return nothing
+    fresh = pseq_star_workspace_slot!(workspace, slot, totals)
+
+    if C === BigInt
+        if fresh
+            product = BigInt(0)
+            InPlace.mul!(product, x, y)
+            sign == -1 && InPlace.neg!(product, product)
+            @inbounds workspace.values[slot] = product
+        elseif sign == 1
+            accumulator = @inbounds workspace.values[slot]
+            InPlace.addmul!(accumulator, x, y)
+        else
+            accumulator = @inbounds workspace.values[slot]
+            InPlace.submul!(accumulator, x, y)
+        end
+    else
+        product = pseq_checked_mul_int128(x, y)
+        if fresh
+            @inbounds workspace.values[slot] = sign == 1 ? product :
+                Base.Checked.checked_sub(zero(C), product)
+        elseif sign == 1
+            @inbounds workspace.values[slot] =
+                Base.Checked.checked_add(workspace.values[slot], product)
+        else
+            @inbounds workspace.values[slot] =
+                Base.Checked.checked_sub(workspace.values[slot], product)
+        end
+    end
+    return nothing
+end
+
+function pseq_weighted_determinize_star_spa(
+    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
+    root_id::Int,
+    pool::PSeqPool{T},
+    ::Type{C};
+    virtual_root_total::Union{Nothing,T}=nothing,
+) where {T<:Integer,C<:Integer}
+    csr = pseq_build_star_csr(
+        graph, root_id, pool; virtual_root_total,
+    )
+    workspace = PSeqStarDeterminizeWorkspace(C, length(csr.state_ids))
+
+    initial_key = pseq_weighted_state_key(
+        Pair{Int,C}[csr.root_slot => one(C)],
+    )
+    state_keys = PSeqWeightedStateKey{C}[initial_key]
+    state_ids = Dict{PSeqWeightedStateKey{C},Int}(initial_key => 1)
+    trie_nodes = PSeqTrieNode{C}[]
+    trie_edges = 0
+    max_subset_width = 1
+    processed_states = 0
+    max_active_width = 0
+
+    cursor = 1
+    while cursor <= length(state_keys)
+        state_key = state_keys[cursor]
+        max_subset_width = max(max_subset_width, length(state_key.entries))
+        source_weight = @inbounds csr.state_totals[first(state_key.entries).first]
+
+        for entry in state_key.entries
+            state_weight = @inbounds csr.state_totals[entry.first]
+            state_weight == source_weight ||
+                error("star SPA subset mixes different total weights")
+        end
+
+        terminal = zero(C)
+        pseq_star_workspace_reset!(workspace)
+
+        # Form rhs = vA in the sparse stamped accumulator.
+        for entry in state_key.entries
+            source_slot = entry.first
+            source_coefficient = entry.second
+            source_slot == csr.terminal_slot && (terminal = source_coefficient)
+
+            first_edge = @inbounds csr.offsets[source_slot]
+            last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            @inbounds for edge_index in first_edge:last_edge
+                edge = csr.edges[edge_index]
+                pseq_star_workspace_accumulate_product!(
+                    workspace,
+                    edge.child_slot,
+                    source_coefficient,
+                    edge.coefficient,
+                    1,
+                    csr.state_totals,
+                )
+            end
+        end
+
+        # Sparse topological substitution for h + hA = vA.
+        # Every edge strictly decreases total weight, so max-heap order is
+        # sufficient; a popped state's coefficient can no longer change.
+        max_active_width = max(max_active_width, length(workspace.heap))
+        while !isempty(workspace.heap)
+            source_slot = pseq_star_heap_pop!(
+                workspace.heap, csr.state_totals,
+            )
+            coefficient = @inbounds workspace.values[source_slot]
+            iszero(coefficient) && continue
+            processed_states += 1
+
+            first_edge = @inbounds csr.offsets[source_slot]
+            last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            @inbounds for edge_index in first_edge:last_edge
+                edge = csr.edges[edge_index]
+                pseq_star_workspace_accumulate_product!(
+                    workspace,
+                    edge.child_slot,
+                    coefficient,
+                    edge.coefficient,
+                    -1,
+                    csr.state_totals,
+                )
+            end
+        end
+
+        groups = Dict{T,Vector{Pair{Int,C}}}()
+        for slot in workspace.touched
+            coefficient = @inbounds workspace.values[slot]
+            iszero(coefficient) && continue
+            target_weight = @inbounds csr.state_totals[slot]
+            label = source_weight - target_weight
+            label >= convert(T, 2) ||
+                error("star SPA closure produced a forbidden output label $label")
+            group = get!(groups, label, Pair{Int,C}[])
+            push!(group, slot => coefficient)
+        end
+
+        branches = PSeqTrieBranch{C}[]
+        labels = collect(keys(groups))
+        sort!(labels)
+        sizehint!(branches, length(labels))
+
+        for label in labels
+            scale, child_key = pseq_normalize_weighted_state(groups[label])
+            child_key === nothing && continue
+
+            child_id = get(state_ids, child_key, 0)
+            if child_id == 0
+                child_id = length(state_keys) + 1
+                state_ids[child_key] = child_id
+                push!(state_keys, child_key)
+            end
+
+            label_id = pseq_intern_value!(pool, label)
+            push!(branches, PSeqTrieBranch{C}(
+                label_id, scale, child_id,
+            ))
+        end
+
+        sort!(branches; by=branch -> branch.label_id)
+        trie_edges += length(branches)
+        push!(trie_nodes, PSeqTrieNode{C}(terminal, branches))
+        cursor += 1
+    end
+
+    return trie_nodes, 1, one(C), trie_edges, max_subset_width, (
+        storage=:star_sparse_spa,
+        csr_states=length(csr.state_ids),
+        csr_edges=length(csr.edges),
+        processed_states,
+        max_active_width,
+    )
+end
