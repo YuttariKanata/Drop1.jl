@@ -211,8 +211,10 @@ function pseq_run_star_output(
     graph, state_count, transition_edges =
         pseq_build_state_automaton(root_id, pool, kernel)
 
-    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width =
-        pseq_weighted_determinize_star_dict(graph, root_id, pool, C)
+    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width,
+    determinize_stats = pseq_weighted_determinize_star_spa(
+        graph, root_id, pool, C,
+    )
 
     trie_states_before = length(nodes)
     if minimize_trie
@@ -238,6 +240,11 @@ function pseq_run_star_output(
         max_subset_width=max_subset_width,
         suffix_series_merges=suffix_merges,
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
+        determinize_storage=determinize_stats.storage,
+        csr_states=determinize_stats.csr_states,
+        csr_edges=determinize_stats.csr_edges,
+        determinize_processed_states=determinize_stats.processed_states,
+        max_active_width=determinize_stats.max_active_width,
         output_terms=length(result),
     )
     return result, stats
@@ -812,11 +819,11 @@ function pseq_run_star_input(
             root_edges, total_weight, pool, kernel,
         )
 
-    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width =
-        pseq_weighted_determinize_star_dict(
-            graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
-            virtual_root_total=total_weight,
-        )
+    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width,
+    determinize_stats = pseq_weighted_determinize_star_spa(
+        graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
+        virtual_root_total=total_weight,
+    )
 
     trie_states_before = length(nodes)
     if minimize_trie
@@ -845,6 +852,11 @@ function pseq_run_star_input(
         max_subset_width=max_subset_width,
         suffix_series_merges=suffix_merges,
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
+        determinize_storage=determinize_stats.storage,
+        csr_states=determinize_stats.csr_states,
+        csr_edges=determinize_stats.csr_edges,
+        determinize_processed_states=determinize_stats.processed_states,
+        max_active_width=determinize_stats.max_active_width,
         output_terms=length(result),
     )
     return result, stats
