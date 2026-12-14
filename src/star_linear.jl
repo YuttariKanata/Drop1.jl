@@ -1073,19 +1073,118 @@ function pseq_star_linear_layer_insert!(
     return coordinates, true
 end
 
+
+# Build the reachable input automaton directly in CSR form. State slots are
+# assigned on first discovery, then processed in slot order so each state's
+# outgoing edges occupy one contiguous range. This avoids retaining the
+# Dict-of-vectors NFA and copying it into CSR afterward.
+function pseq_build_star_input_csr(
+    root_edges::Dict{PSeqEdgeKey,C},
+    root_total::T,
+    pool::PSeqPool{T},
+    kernel::PSeqKernel{C},
+) where {T<:Integer,C<:Integer}
+    root_id = PSEQ_STAR_VIRTUAL_ROOT_ID
+    state_ids = Int[root_id]
+    state_totals = T[root_total]
+    state_slots = Dict{Int,Int}(root_id => 1)
+    sizehint!(state_ids, length(root_edges) + 1)
+    sizehint!(state_totals, length(root_edges) + 1)
+    sizehint!(state_slots, length(root_edges) + 1)
+
+    offsets = Int[]
+    sizehint!(offsets, length(root_edges) + 2)
+    edges = PSeqStarCsrEdge{C}[]
+    sizehint!(edges, length(root_edges))
+
+    transition_workspace = PSeqTransitionWorkspace(C)
+    weights_buffer = T[]
+    transition_edges = 0
+    cursor = 1
+
+    while cursor <= length(state_ids)
+        push!(offsets, length(edges) + 1)
+        state_id = @inbounds state_ids[cursor]
+        source_total = @inbounds state_totals[cursor]
+
+        if state_id == root_id
+            for (edge_key, coefficient) in root_edges
+                iszero(coefficient) && continue
+                child_id = edge_key.child_id
+                child_total = (@inbounds pool.nodes[child_id]).total
+                child_total < source_total ||
+                    error("star virtual-root transition did not decrease total weight")
+
+                label = @inbounds pool.values[edge_key.final_value_id]
+                source_total - child_total == label ||
+                    error("star virtual-root label does not equal the total-weight drop")
+                label >= convert(T, 2) ||
+                    error("star virtual-root edge produced a forbidden label")
+
+                child_slot = get(state_slots, child_id, 0)
+                if child_slot == 0
+                    child_slot = length(state_ids) + 1
+                    state_slots[child_id] = child_slot
+                    push!(state_ids, child_id)
+                    push!(state_totals, child_total)
+                end
+                push!(edges, PSeqStarCsrEdge{C}(child_slot, coefficient))
+                transition_edges += 1
+            end
+        elseif state_id != PSEQ_EMPTY_ID
+            state_node = @inbounds pool.nodes[state_id]
+            state_node.total == source_total ||
+                error("star CSR state total disagrees with its sequence node")
+            pseq_state_weights!(weights_buffer, pool, state_id)
+            transitions = pseq_transitions!(
+                transition_workspace, weights_buffer, source_total, pool, kernel,
+            )
+
+            for (edge_key, coefficient) in transitions
+                iszero(coefficient) && continue
+                child_id = edge_key.child_id
+                child_total = (@inbounds pool.nodes[child_id]).total
+                child_total < source_total ||
+                    error("star automaton transition did not decrease total weight")
+
+                label = @inbounds pool.values[edge_key.final_value_id]
+                source_total - child_total == label ||
+                    error("star NFA label does not equal the total-weight drop")
+                label >= convert(T, 2) ||
+                    error("star NFA produced a forbidden output label")
+
+                child_slot = get(state_slots, child_id, 0)
+                if child_slot == 0
+                    child_slot = length(state_ids) + 1
+                    state_slots[child_id] = child_slot
+                    push!(state_ids, child_id)
+                    push!(state_totals, child_total)
+                end
+                push!(edges, PSeqStarCsrEdge{C}(child_slot, coefficient))
+                transition_edges += 1
+            end
+        end
+
+        cursor += 1
+    end
+
+    push!(offsets, length(edges) + 1)
+    root_slot = 1
+    terminal_slot = get(state_slots, PSEQ_EMPTY_ID, 0)
+    terminal_slot != 0 || error("star CSR terminal state is missing")
+
+    csr = PSeqStarCsr{T,C}(
+        state_ids, state_totals, offsets, edges, root_slot, terminal_slot,
+    )
+    return csr, length(state_ids), transition_edges
+end
+
 function pseq_star_build_online_linear_automaton(
-    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
-    root_id::Int,
+    csr::PSeqStarCsr{T,C},
     pool::PSeqPool{T},
     ::Type{C};
-    virtual_root_total::T,
     measure_phases::Bool=false,
 ) where {T<:Integer,C<:Integer}
-    csr_started_ns = measure_phases ? time_ns() : UInt64(0)
-    csr = pseq_build_star_csr(
-        graph, root_id, pool; virtual_root_total,
-    )
-    csr_build_ns = measure_phases ? time_ns() - csr_started_ns : UInt64(0)
     linear_started_ns = measure_phases ? time_ns() : UInt64(0)
     workspace = PSeqStarDeterminizeWorkspace(C, length(csr.state_ids))
 
@@ -1276,7 +1375,6 @@ function pseq_star_build_online_linear_automaton(
         layer_ranks,
         csr_states=length(csr.state_ids),
         csr_edges=length(csr.edges),
-        csr_build_ns,
         linear_basis_ns=measure_phases ? time_ns() - linear_started_ns : UInt64(0),
         rhs_edge_visits,
         closure_edge_visits,
@@ -1304,15 +1402,14 @@ function pseq_run_star_linear(
     root_transitions_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
 
     stage_started_ns = with_stats ? time_ns() : UInt64(0)
-    graph, nfa_states, nfa_edges =
-        pseq_build_star_input_automaton(
+    csr, nfa_states, nfa_edges =
+        pseq_build_star_input_csr(
             root_edges, total_weight, pool, kernel,
         )
-    input_automaton_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
+    input_csr_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
 
     linear = pseq_star_build_online_linear_automaton(
-        graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
-        virtual_root_total=total_weight,
+        csr, pool, C;
         measure_phases=with_stats,
     )
 
@@ -1352,8 +1449,7 @@ function pseq_run_star_linear(
         phase_times_ns=(
             input_dag=input_dag_ns,
             root_transitions=root_transitions_ns,
-            input_automaton=input_automaton_ns,
-            csr_build=linear.csr_build_ns,
+            input_csr=input_csr_ns,
             linear_basis=linear.linear_basis_ns,
             materialize=materialize_ns,
             total=total_ns,

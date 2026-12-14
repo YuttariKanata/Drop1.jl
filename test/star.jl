@@ -263,6 +263,61 @@ end
 end
 
 
+
+@testset "Direct star CSR construction" begin
+    function csr_edge_map(csr)
+        result = Dict{Tuple{Int,Int},Int128}()
+        for source_slot in eachindex(csr.state_ids)
+            source_id = csr.state_ids[source_slot]
+            for edge_index in csr.offsets[source_slot]:(csr.offsets[source_slot + 1] - 1)
+                edge = csr.edges[edge_index]
+                key = (source_id, csr.state_ids[edge.child_slot])
+                result[key] = get(result, key, Int128(0)) + edge.coefficient
+            end
+        end
+        return result
+    end
+
+    for index in (
+        (3, 1, 2),
+        (2, 1, 1, 2),
+        (2, 2, 2, 2),
+        (4, 1, 3, 1, 2),
+        (2, 1, 3, 1, 1, 2),
+    )
+        dag = Drop1.pseq_star_run_dag(index)
+        total_weight = dag.prefix_weights[end]
+        pool = Drop1.PSeqPool{Int}(;
+            small_value_limit=Int(min(maximum(dag.prefix_weights[2:end]), 16)),
+        )
+        kernel = Drop1.PSeqKernel(Int, Int128)
+        root_edges = Drop1.pseq_transitions_star_dag!(dag, pool, kernel)
+
+        graph, graph_states, graph_edges =
+            Drop1.pseq_build_star_input_automaton(
+                root_edges, total_weight, pool, kernel,
+            )
+        graph_csr = Drop1.pseq_build_star_csr(
+            graph, Drop1.PSEQ_STAR_VIRTUAL_ROOT_ID, pool;
+            virtual_root_total=total_weight,
+        )
+        direct_csr, direct_states, direct_edges =
+            Drop1.pseq_build_star_input_csr(
+                root_edges, total_weight, pool, kernel,
+            )
+
+        @test direct_states == graph_states == length(direct_csr.state_ids)
+        @test direct_edges == graph_edges == length(direct_csr.edges)
+        @test Set(direct_csr.state_ids) == Set(graph_csr.state_ids)
+        @test csr_edge_map(direct_csr) == csr_edge_map(graph_csr)
+
+        graph_totals = Dict(zip(graph_csr.state_ids, graph_csr.state_totals))
+        direct_totals = Dict(zip(direct_csr.state_ids, direct_csr.state_totals))
+        @test direct_totals == graph_totals
+    end
+end
+
+
 @testset "Exact basis-compressed star weighted automaton" begin
     examples = (
         (3, 1, 2),
@@ -302,8 +357,7 @@ end
     @test stats.rhs_edge_visits > 0
     @test stats.closure_edge_visits > 0
     @test stats.phase_times_ns.total > 0
-    @test stats.phase_times_ns.input_automaton > 0
-    @test stats.phase_times_ns.csr_build > 0
+    @test stats.phase_times_ns.input_csr > 0
     @test stats.phase_times_ns.linear_basis > 0
     @test stats.phase_times_ns.materialize > 0
 end
