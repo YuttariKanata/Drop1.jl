@@ -516,3 +516,475 @@ function drop1_star_linear_diagnostics(
         )
     end
 end
+
+
+# A linear weighted automaton whose states are exact bases of the
+# determinizer's reachable row spaces, split by total weight.
+struct PSeqStarLinearBranch
+    label_id::Int
+    child_id::Int
+    weight::Rational{BigInt}
+end
+
+struct PSeqStarLinearNode
+    terminal::Rational{BigInt}
+    branches::Vector{PSeqStarLinearBranch}
+end
+
+struct PSeqStarLinearWalkFrame
+    node_id::Int
+    next_branch::Int
+    prefix_length::Int
+    scale::Rational{BigInt}
+    terminal_processed::Bool
+end
+
+function pseq_star_exact_span_coordinates(
+    rows::Vector{PSeqWeightedStateKey{C}},
+    basis_indices::Vector{Int},
+    pivot_columns::Vector{Int},
+) where {C<:Integer}
+    rank = length(basis_indices)
+    length(pivot_columns) == rank ||
+        throw(DimensionMismatch("basis and pivot-column counts differ"))
+    all(i -> 1 <= i <= length(rows), basis_indices) ||
+        throw(BoundsError(rows, basis_indices))
+
+    Q = Rational{BigInt}
+    coordinates = Vector{Vector{Q}}(undef, length(rows))
+    if rank == 0
+        for (i, row) in enumerate(rows)
+            isempty(row.entries) || return (
+                verified=false,
+                coordinates,
+                counterexample=(row=i, column=first(row.entries).first),
+            )
+            coordinates[i] = Q[]
+        end
+        return (verified=true, coordinates, counterexample=nothing)
+    end
+
+    basis_rows = [rows[i].entries for i in basis_indices]
+    basis_projection = [
+        pseq_star_project_sparse_row(row, pivot_columns)
+        for row in basis_rows
+    ]
+
+    pivot_matrix = Matrix{BigInt}(undef, rank, rank)
+    @inbounds for equation in 1:rank
+        for basis_index in 1:rank
+            pivot_matrix[equation, basis_index] =
+                basis_projection[basis_index][equation]
+        end
+    end
+    inverse = pseq_star_rational_inverse(pivot_matrix)
+
+    expected = Dict{Int,Q}()
+    for (row_index, row_key) in enumerate(rows)
+        rhs_integer = pseq_star_project_sparse_row(
+            row_key.entries, pivot_columns,
+        )
+        rhs = Q[value // BigInt(1) for value in rhs_integer]
+        row_coordinates = inverse * rhs
+        coordinates[row_index] = row_coordinates
+
+        empty!(expected)
+        for i in 1:rank
+            coefficient = row_coordinates[i]
+            iszero(coefficient) && continue
+            for entry in basis_rows[i]
+                value = get(expected, entry.first, zero(Q)) +
+                    coefficient * (BigInt(entry.second) // BigInt(1))
+                if iszero(value)
+                    delete!(expected, entry.first)
+                else
+                    expected[entry.first] = value
+                end
+            end
+        end
+
+        expected_columns = sort!(collect(keys(expected)))
+        actual_entries = row_key.entries
+        i = 1
+        j = 1
+        while i <= length(expected_columns) || j <= length(actual_entries)
+            if j > length(actual_entries) ||
+               (i <= length(expected_columns) &&
+                expected_columns[i] < actual_entries[j].first)
+                column = expected_columns[i]
+                return (
+                    verified=false,
+                    coordinates,
+                    counterexample=(row=row_index, column),
+                )
+            elseif i > length(expected_columns) ||
+                   actual_entries[j].first < expected_columns[i]
+                column = actual_entries[j].first
+                return (
+                    verified=false,
+                    coordinates,
+                    counterexample=(row=row_index, column),
+                )
+            else
+                column = expected_columns[i]
+                actual = BigInt(actual_entries[j].second) // BigInt(1)
+                if expected[column] != actual
+                    return (
+                        verified=false,
+                        coordinates,
+                        counterexample=(row=row_index, column),
+                    )
+                end
+                i += 1
+                j += 1
+            end
+        end
+    end
+
+    return (verified=true, coordinates, counterexample=nothing)
+end
+
+function pseq_star_linear_basis_data(
+    state_keys::Vector{PSeqWeightedStateKey{C}},
+    nfa_state_totals::Vector{T},
+    primes::Vector{Int64},
+) where {T<:Integer,C<:Integer}
+    groups = Dict{T,Vector{Int}}()
+    state_weights = Vector{T}(undef, length(state_keys))
+
+    for (state_id, state_key) in enumerate(state_keys)
+        isempty(state_key.entries) &&
+            error("star determinization produced an empty state vector")
+        weight = @inbounds nfa_state_totals[first(state_key.entries).first]
+        for entry in state_key.entries
+            (@inbounds nfa_state_totals[entry.first]) == weight ||
+                error("star state vector mixes total-weight layers")
+        end
+        state_weights[state_id] = weight
+        push!(get!(groups, weight, Int[]), state_id)
+    end
+
+    Q = Rational{BigInt}
+    coordinates = Vector{Vector{Q}}(undef, length(state_keys))
+    basis_state_ids_by_weight = Dict{T,Vector{Int}}()
+    layer_ranks = NamedTuple[]
+
+    for weight in sort!(collect(keys(groups)))
+        state_ids = groups[weight]
+        rows = PSeqWeightedStateKey{C}[state_keys[i] for i in state_ids]
+
+        best_basis = nothing
+        best_rank = -1
+        best_prime = first(primes)
+        for prime in primes
+            basis = pseq_star_sparse_mod_basis(rows, prime)
+            if basis.rank > best_rank
+                best_rank = basis.rank
+                best_prime = prime
+                best_basis = basis
+            end
+        end
+
+        exact = pseq_star_exact_span_coordinates(
+            rows, best_basis.basis_indices, best_basis.pivot_columns,
+        )
+        exact.verified || error(
+            "could not certify the exact forward-space basis at weight $weight: " *
+            "row $(exact.counterexample.row), column $(exact.counterexample.column)",
+        )
+
+        basis_state_ids_by_weight[weight] =
+            state_ids[best_basis.basis_indices]
+        for (local_id, state_id) in enumerate(state_ids)
+            coordinates[state_id] = exact.coordinates[local_id]
+        end
+
+        push!(layer_ranks, (
+            total_weight=weight,
+            states=length(state_ids),
+            rank=best_rank,
+            basis_prime=best_prime,
+        ))
+    end
+
+    return (
+        state_weights,
+        coordinates,
+        basis_state_ids_by_weight,
+        layer_ranks,
+    )
+end
+
+function pseq_star_build_linear_automaton(
+    pool::PSeqPool{T},
+    trie_nodes::Vector{PSeqTrieNode{C}},
+    state_keys::Vector{PSeqWeightedStateKey{C}},
+    nfa_state_totals::Vector{T},
+    primes::Vector{Int64},
+) where {T<:Integer,C<:Integer}
+    state_weights, coordinates, basis_state_ids_by_weight, layer_ranks =
+        pseq_star_linear_basis_data(state_keys, nfa_state_totals, primes)
+
+    reduced_ids_by_weight = Dict{T,Vector{Int}}()
+    basis_state_ids = Int[]
+    for weight in sort!(collect(keys(basis_state_ids_by_weight)))
+        original_ids = basis_state_ids_by_weight[weight]
+        reduced_ids = collect(
+            (length(basis_state_ids) + 1):(length(basis_state_ids) + length(original_ids))
+        )
+        reduced_ids_by_weight[weight] = reduced_ids
+        append!(basis_state_ids, original_ids)
+    end
+
+    Q = Rational{BigInt}
+    linear_nodes = Vector{PSeqStarLinearNode}(undef, length(basis_state_ids))
+    edge_count = 0
+
+    for (reduced_id, original_id) in enumerate(basis_state_ids)
+        old_node = @inbounds trie_nodes[original_id]
+        source_weight = @inbounds state_weights[original_id]
+        accumulated = Dict{Tuple{Int,Int},Q}()
+
+        for branch in old_node.branches
+            child_original_id = branch.child_id
+            child_weight = @inbounds state_weights[child_original_id]
+            label = @inbounds pool.values[branch.label_id]
+            source_weight - child_weight == label ||
+                error("linear reduction encountered an inconsistent trie edge")
+
+            child_coordinates = @inbounds coordinates[child_original_id]
+            child_reduced_ids = get(reduced_ids_by_weight, child_weight, nothing)
+            child_reduced_ids === nothing &&
+                error("missing basis for child weight $child_weight")
+            length(child_coordinates) == length(child_reduced_ids) ||
+                error("linear-coordinate and child-basis dimensions differ")
+
+            branch_scale = BigInt(branch.scale) // BigInt(1)
+            for j in eachindex(child_coordinates)
+                coefficient = branch_scale * child_coordinates[j]
+                iszero(coefficient) && continue
+                key = (branch.label_id, child_reduced_ids[j])
+                accumulated[key] = get(accumulated, key, zero(Q)) + coefficient
+            end
+        end
+
+        keys_sorted = sort!(collect(keys(accumulated)))
+        branches = PSeqStarLinearBranch[]
+        sizehint!(branches, length(keys_sorted))
+        for key in keys_sorted
+            coefficient = accumulated[key]
+            iszero(coefficient) && continue
+            push!(branches, PSeqStarLinearBranch(
+                key[1], key[2], coefficient,
+            ))
+        end
+        edge_count += length(branches)
+        linear_nodes[reduced_id] = PSeqStarLinearNode(
+            BigInt(old_node.terminal) // BigInt(1),
+            branches,
+        )
+    end
+
+    root_weight = @inbounds state_weights[1]
+    root_basis_ids = @inbounds reduced_ids_by_weight[root_weight]
+    root_coordinates = @inbounds coordinates[1]
+    root_ids = Int[]
+    root_weights = Q[]
+    for i in eachindex(root_coordinates)
+        coefficient = root_coordinates[i]
+        iszero(coefficient) && continue
+        push!(root_ids, root_basis_ids[i])
+        push!(root_weights, coefficient)
+    end
+
+    return (
+        nodes=linear_nodes,
+        root_ids,
+        root_weights,
+        basis_state_ids,
+        layer_ranks,
+        edges=edge_count,
+    )
+end
+
+function pseq_star_materialize_linear_automaton(
+    pool::PSeqPool{T},
+    nodes::Vector{PSeqStarLinearNode},
+    root_ids::Vector{Int},
+    root_weights::Vector{Rational{BigInt}},
+) where {T<:Integer}
+    Q = Rational{BigInt}
+    rational_result = Dict{Tuple,Q}()
+    prefix = Int[]
+
+    for root_index in eachindex(root_ids)
+        root_weight = root_weights[root_index]
+        iszero(root_weight) && continue
+        empty!(prefix)
+        stack = PSeqStarLinearWalkFrame[
+            PSeqStarLinearWalkFrame(
+                root_ids[root_index], 1, 0, root_weight, false,
+            ),
+        ]
+
+        while !isempty(stack)
+            frame = stack[end]
+            node = @inbounds nodes[frame.node_id]
+
+            if !frame.terminal_processed
+                stack[end] = PSeqStarLinearWalkFrame(
+                    frame.node_id, frame.next_branch, frame.prefix_length,
+                    frame.scale, true,
+                )
+
+                if !iszero(node.terminal)
+                    coefficient = frame.scale * node.terminal
+                    if !iszero(coefficient)
+                        word_values = Vector{T}(undef, length(prefix))
+                        for i in eachindex(prefix)
+                            value_id = @inbounds prefix[length(prefix) - i + 1]
+                            word_values[i] = @inbounds pool.values[value_id]
+                        end
+                        key = Tuple(word_values)
+                        rational_result[key] =
+                            get(rational_result, key, zero(Q)) + coefficient
+                    end
+                end
+                continue
+            end
+
+            if frame.next_branch <= length(node.branches)
+                branch = @inbounds node.branches[frame.next_branch]
+                stack[end] = PSeqStarLinearWalkFrame(
+                    frame.node_id, frame.next_branch + 1,
+                    frame.prefix_length, frame.scale, true,
+                )
+                next_scale = frame.scale * branch.weight
+                if !iszero(next_scale)
+                    push!(prefix, branch.label_id)
+                    push!(stack, PSeqStarLinearWalkFrame(
+                        branch.child_id, 1, length(prefix), next_scale, false,
+                    ))
+                end
+            else
+                pop!(stack)
+                if isempty(stack)
+                    empty!(prefix)
+                else
+                    resize!(prefix, stack[end].prefix_length)
+                end
+            end
+        end
+    end
+
+    result = Dict{Tuple,BigInt}()
+    for (word, coefficient) in rational_result
+        iszero(coefficient) && continue
+        denominator(coefficient) == 1 ||
+            error("linear weighted automaton produced a non-integral output coefficient")
+        result[word] = numerator(coefficient)
+    end
+    return result
+end
+
+function pseq_run_star_linear(
+    index,
+    ::Type{C};
+    with_stats::Bool=false,
+    primes::Vector{Int64},
+) where {C<:Integer}
+    dag = pseq_star_run_dag(index)
+    T = eltype(dag.prefix_weights)
+    total_weight = dag.prefix_weights[end]
+    pool = PSeqPool{T}(;
+        small_value_limit=Int(min(maximum(dag.prefix_weights[2:end]), 16)),
+    )
+    kernel = PSeqKernel(T, C)
+
+    root_edges = pseq_transitions_star_dag!(dag, pool, kernel)
+    graph, nfa_states, nfa_edges =
+        pseq_build_star_input_automaton(
+            root_edges, total_weight, pool, kernel,
+        )
+
+    state_keys = PSeqWeightedStateKey{C}[]
+    nfa_state_totals = T[]
+    trie_nodes, _, _, trie_edges, max_subset_width, determinize_stats =
+        pseq_weighted_determinize_star_spa(
+            graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
+            virtual_root_total=total_weight,
+            state_keys_out=state_keys,
+            nfa_state_totals_out=nfa_state_totals,
+        )
+
+    linear = pseq_star_build_linear_automaton(
+        pool, trie_nodes, state_keys, nfa_state_totals, primes,
+    )
+    result = pseq_star_materialize_linear_automaton(
+        pool, linear.nodes, linear.root_ids, linear.root_weights,
+    )
+    with_stats || return result
+
+    stats = (
+        input_dag_states=length(dag.nodes),
+        input_dag_edges=dag.edge_count,
+        root_transition_edges=length(root_edges),
+        nfa_states,
+        nfa_edges,
+        determinized_states=length(state_keys),
+        determinized_edges=trie_edges,
+        max_subset_width,
+        linear_states=length(linear.nodes),
+        linear_edges=linear.edges,
+        exact_rank=sum(layer.rank for layer in linear.layer_ranks),
+        layers=linear.layer_ranks,
+        determinize_processed_states=determinize_stats.processed_states,
+        max_active_width=determinize_stats.max_active_width,
+        coefficient_backend=(C === Int128 ? :int128 : :bigint),
+        output_terms=length(result),
+    )
+    return result, stats
+end
+
+"""
+    drop1_star_linear(index; with_stats=false, coefficient_backend=:auto,
+                      primes=(1_000_000_007, 1_000_000_009))
+
+Compute the star Drop1 expansion through an exact rational linear weighted
+automaton. The full determinizer is currently used to discover the reachable
+space; its state vectors are then compressed to exact bases, one per
+total-weight layer. This is an experimental alternative to drop1_star.
+"""
+function drop1_star_linear(
+    index;
+    with_stats::Bool=false,
+    coefficient_backend::Symbol=:auto,
+    primes=(1_000_000_007, 1_000_000_009),
+)
+    moduli = pseq_star_validate_primes(primes)
+
+    if coefficient_backend === :bigint
+        return pseq_run_star_linear(
+            index, BigInt; with_stats, primes=moduli,
+        )
+    elseif coefficient_backend === :int128
+        return pseq_run_star_linear(
+            index, Int128; with_stats, primes=moduli,
+        )
+    elseif coefficient_backend !== :auto
+        throw(ArgumentError(
+            "coefficient_backend must be :auto, :int128, or :bigint",
+        ))
+    end
+
+    try
+        return pseq_run_star_linear(
+            index, Int128; with_stats, primes=moduli,
+        )
+    catch err
+        err isa OverflowError || rethrow()
+        return pseq_run_star_linear(
+            index, BigInt; with_stats, primes=moduli,
+        )
+    end
+end
