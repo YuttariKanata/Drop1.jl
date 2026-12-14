@@ -422,13 +422,13 @@ function pseq_run_star_linear_diagnostics(
         )
 
     state_keys = PSeqWeightedStateKey{C}[]
-    determinized_totals = T[]
+    nfa_state_totals = T[]
     nodes, _, _, trie_edges, max_subset_width, determinize_stats =
         pseq_weighted_determinize_star_spa(
             graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
             virtual_root_total=total_weight,
             state_keys_out=state_keys,
-            state_totals_out=determinized_totals,
+            nfa_state_totals_out=nfa_state_totals,
         )
 
     nfa_layer_state_counts = Dict{T,Int}()
@@ -441,7 +441,7 @@ function pseq_run_star_linear_diagnostics(
     end
 
     summary = pseq_star_forward_rank_summary(
-        state_keys, determinized_totals, primes, nfa_layer_state_counts;
+        state_keys, nfa_state_totals, primes, nfa_layer_state_counts;
         verify_exact,
     )
 
