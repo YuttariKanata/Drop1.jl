@@ -1,6 +1,7 @@
 using BenchmarkTools
 using Drop1
 using Profile
+using Statistics
 
 function main()
     m = parse(Int, get(ARGS, 1, "6"))
@@ -21,10 +22,10 @@ function main()
     linear_result = nothing
     GC.gc()
 
-    ordinary_trial = @benchmark drop1_star($index) samples=3 evals=1
-    linear_trial = @benchmark drop1_star_linear($index) samples=3 evals=1
-    ordinary_best = minimum(ordinary_trial)
-    linear_best = minimum(linear_trial)
+    ordinary_trial = @benchmark drop1_star($index) samples=7 evals=1
+    linear_trial = @benchmark drop1_star_linear($index) samples=7 evals=1
+    ordinary_median = median(ordinary_trial)
+    linear_median = median(linear_trial)
 
     open(joinpath("profile-results", "summary.txt"), "w") do io
         println(io, "Drop1 Star Linear Profile")
@@ -37,18 +38,25 @@ function main()
         println(io, "m = ", m)
         println(io, "index = ", index)
         println(io, "sample_rate = ", sample_rate)
+        println(io, "benchmark_samples = 7")
+        println(io, "cpu_profile_repeats = 5")
         println(io, "output_terms = ", output_terms)
-        println(io, "ordinary_median_ns = ", ordinary_best.time)
-        println(io, "ordinary_memory_bytes = ", ordinary_best.memory)
-        println(io, "linear_median_ns = ", linear_best.time)
-        println(io, "linear_memory_bytes = ", linear_best.memory)
-        println(io, "linear_over_ordinary = ", linear_best.time / ordinary_best.time)
+        println(io, "ordinary_median_ns = ", ordinary_median.time)
+        println(io, "ordinary_memory_bytes = ", ordinary_median.memory)
+        println(io, "linear_median_ns = ", linear_median.time)
+        println(io, "linear_memory_bytes = ", linear_median.memory)
+        println(io, "linear_over_ordinary = ", linear_median.time / ordinary_median.time)
         println(io, "linear_stats = ", linear_stats)
     end
 
+    cpu_repeats = 5
     function write_cpu_profile(path, f)
         Profile.clear()
-        Profile.@profile f()
+        Profile.@profile begin
+            for _ in 1:cpu_repeats
+                f()
+            end
+        end
         open(path, "w") do io
             Profile.print(io; format=:flat, sortedby=:count, C=true)
         end
@@ -85,8 +93,8 @@ function main()
 
     println("Profile results written to profile-results/")
     println("m=$m, sample_rate=$sample_rate")
-    println("ordinary median: ", round(ordinary_best.time / 1e6; digits=3), " ms")
-    println("linear median: ", round(linear_best.time / 1e6; digits=3), " ms")
+    println("ordinary median: ", round(ordinary_median.time / 1e6; digits=3), " ms")
+    println("linear median: ", round(linear_median.time / 1e6; digits=3), " ms")
 end
 
 main()
