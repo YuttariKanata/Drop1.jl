@@ -33,8 +33,9 @@ permissions:
 
 jobs:
   profile:
-    name: Julia 1.13 / ${{ inputs.runner }} / m=${{ inputs.m }}
-    runs-on: ${{ inputs.runner }}
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'profile-star'
+    name: Julia 1.13 / ${{ inputs.runner || 'windows-latest' }} / m=${{ inputs.m || '6' }}
+    runs-on: ${{ inputs.runner || 'windows-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -44,11 +45,11 @@ jobs:
       - name: Instantiate benchmark environment
         run: julia --project=benchmark -e "using Pkg; Pkg.instantiate()"
       - name: Run CPU and allocation profiles
-        run: julia --project=benchmark benchmark/profile_star_linear.jl "${{ inputs.m }}" "${{ inputs.sample_rate }}"
+        run: julia --project=benchmark benchmark/profile_star_linear.jl "${{ inputs.m || '6' }}" "${{ inputs.sample_rate || '0.01' }}"
       - name: Upload profile reports
         uses: actions/upload-artifact@v7
         with:
-          name: star-profile-${{ inputs.runner }}-m${{ inputs.m }}-${{ github.run_id }}
+          name: star-profile-${{ inputs.runner || 'windows-latest' }}-m${{ inputs.m || '6' }}-${{ github.run_id }}
           path: profile-results/
           if-no-files-found: error
           retention-days: 14
