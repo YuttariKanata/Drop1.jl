@@ -1,0 +1,371 @@
+   Count  Overhead File                                                                                                          Line Function
+   =====  ======== ====                                                                                                          ==== ========
+       8         0 @juliasrc\datatype.c                                                                                         1659 ijl_new_structv
+       8         0 @Drop1\src\star.jl                                                                                            456 pseq_star_run_dag(index::NTuple{12, Int64})
+      24         0 @Base\sort.jl                                                                                                1043 _sort!(v::Vector{Int64}, a::Base.Sort.RadixSort, o::Base.Order.ForwardOrdering, kw::@NamedTuple{scratch::Nothing, lo::Int64, hi::Int64, mn::Int64, mx::Int64})
+      24         0 @Base\sort.jl                                                                                                 992 _sort!
+      24         0 @Base\sort.jl                                                                                                 934 _sort!(v::Vector{Int64}, a::Base.Sort.ConsiderCountingSort{Base.Sort.CountingSort, Base.Sort.ConsiderRadixSort{Base.Sort.RadixSort, Base.Sort.Small{80, Base.Sort.InsertionSortAlg, Base.Sort.ScratchQuickSort{Missing, Missing, Base.Sort.InsertionSortAlg}}}}, o::Base.Order.ForwardOrdering, kw::@NamedTuple{scra…
+      24         0 @Base\sort.jl                                                                                                 908 _sort!
+      24         0 @Base\sort.jl                                                                                                 882 _sort!(v::Vector{Int64}, a::Base.Sort.CheckSorted{Base.Sort.ComputeExtrema{Base.Sort.ConsiderCountingSort{Base.Sort.CountingSort, Base.Sort.ConsiderRadixSort{Base.Sort.RadixSort, Base.Sort.Small{80, Base.Sort.InsertionSortAlg, Base.Sort.ScratchQuickSort{Missing, Missing, Base.Sort.InsertionSortAlg}}}}}}, o:…
+      24         0 @Base\sort.jl                                                                                                 780 _sort!
+      24         0 @Drop1\src\star.jl                                                                                            947 pseq_build_star_csr(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}; virtual_root_total::Int64)
+      24         0 @Base\dict.jl                                                                                                 201 #sizehint!#304
+      24         0 @Base\dict.jl                                                                                                 194 sizehint!
+      24         0 @Drop1\src\star.jl                                                                                            949 pseq_build_star_csr(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}; virtual_root_total::Int64)
+      24         0 @Drop1\src\series_minimize.jl                                                                                 100 pseq_minimize_reverse_trie(nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+      32         0 @Compiler\src\methodtable.jl                                                                                   58 CachedMethodTable
+      32         0 @Compiler\src\types.jl                                                                                        408 Compiler.NativeInterpreter(world::UInt64; inf_params::Compiler.InferenceParams, opt_params::Compiler.OptimizationParams)
+      32         0 @Compiler\src\types.jl                                                                                        410 Compiler.NativeInterpreter(world::UInt64; inf_params::Compiler.InferenceParams, opt_params::Compiler.OptimizationParams)
+      32         0 @juliasrc\array.c                                                                                              84 new_array
+      32         0 @juliasrc\array.c                                                                                             149 ijl_alloc_array_1d
+      32         0 @juliasrc\ircode.c                                                                                           1357 ijl_uncompress_argnames
+      32         0 @juliasrc\ircode.c                                                                                           1185 ijl_uncompress_ir
+      32         0 @Compiler\src\utilities.jl                                                                                    128 retrieve_code_info(mi::Core.MethodInstance, world::UInt64)
+      32         0 @Compiler\src\inferencestate.jl                                                                               603 InferenceState
+      32         0 @Base\bitset.jl                                                                                                19 BitSet
+      32         0 @Base\bitset.jl                                                                                                33 BitSet
+      32         0 @Compiler\src\inferencestate.jl                                                                               337 Compiler.InferenceState(result::Compiler.InferenceResult, src::Core.CodeInfo, cache_mode::UInt8, interp::Compiler.NativeInterpreter)
+      32         0 @Compiler\src\inferencestate.jl                                                                               606 InferenceState
+      32         0 @Base\array.jl                                                                                               1042 __safe_setindex!
+      32         0 @Base\array.jl                                                                                               1356 push!
+      32         0 @Compiler\src\inferencestate.jl                                                                              1195 Compiler.Future{Compiler.RTEffects}(f::Compiler.var"#abstract_eval_call##0#abstract_eval_call##1", prev::Compiler.Future{Compiler.CallMeta}, interp::Compiler.NativeInterpreter, sv::Compiler.InferenceState)
+      32         0 @Compiler\src\abstractinterpretation.jl                                                                      3249 abstract_eval_call
+      32         0 @Compiler\src\abstractinterpretation.jl                                                                      3604 abstract_eval_statement_expr(interp::Compiler.NativeInterpreter, e::Expr, sstate::Compiler.StatementState, sv::Compiler.InferenceState)
+      32         0 @Compiler\src\abstractinterpretation.jl                                                                      3998 abstract_eval_basic_statement
+      32         0 @Compiler\src\abstractinterpretation.jl                                                                      3955 abstract_eval_basic_statement
+      32         0 @Compiler\src\abstractinterpretation.jl                                                                      4504 typeinf_local(interp::Compiler.NativeInterpreter, frame::Compiler.InferenceState, nextresult::Compiler.CurrentState)
+      32         0 @julialib\julia\sys.dll                                                                                         ? jfptr_typeinf_local_88365.1
+      32         0 @Compiler\src\abstractinterpretation.jl                                                                      4665 typeinf(interp::Compiler.NativeInterpreter, frame::Compiler.InferenceState)
+      32         0 @Base\expr.jl                                                                                                  75 copy_exprargs
+      32         0 @Compiler\src\optimize.jl                                                                                    1156 convert_to_ircode(ci::Core.CodeInfo, sv::Compiler.OptimizationState{Compiler.NativeInterpreter})
+      32         0 @Compiler\src\ssair\ir.jl                                                                                     267 Compiler.InstructionStream(len::Int64)
+      32         0 @Compiler\src\ssair\slot2ssa.jl                                                                               500 compute_live_ins(cfg::Compiler.CFG, defs::Vector{Int64}, uses::Vector{Int64})
+      32         0 @Compiler\src\ssair\slot2ssa.jl                                                                               494 compute_live_ins
+      32         0 @Compiler\src\ssair\slot2ssa.jl                                                                               603 construct_ssa!(ci::Core.CodeInfo, ir::Compiler.IRCode, sv::Compiler.OptimizationState{Compiler.NativeInterpreter}, domtree::Compiler.GenericDomTree{false}, defuses::Vector{Compiler.SlotInfo}, 𝕃ₒ::Compiler.PartialsLattice{Compiler.ConstsLattice})
+      32         0 @Compiler\src\ssair\slot2ssa.jl                                                                               671 construct_ssa!(ci::Core.CodeInfo, ir::Compiler.IRCode, sv::Compiler.OptimizationState{Compiler.NativeInterpreter}, domtree::Compiler.GenericDomTree{false}, defuses::Vector{Compiler.SlotInfo}, 𝕃ₒ::Compiler.PartialsLattice{Compiler.ConstsLattice})
+      32         0 @Compiler\src\ssair\slot2ssa.jl                                                                               399 domsort_ssa!(ir::Compiler.IRCode, domtree::Compiler.GenericDomTree{false})
+      32         0 @Compiler\src\ssair\slot2ssa.jl                                                                               400 domsort_ssa!(ir::Compiler.IRCode, domtree::Compiler.GenericDomTree{false})
+      32         0 @Base\boot.jl                                                                                                 673 Array
+      32         0 @Compiler\src\ssair\ir.jl                                                                                     738 CFGTransformState!(blocks::Vector{Compiler.BasicBlock}, allow_cfg_transforms::Bool)
+      32         0 @Compiler\src\ssair\ir.jl                                                                                    2164 compact!(code::Compiler.IRCode, allow_cfg_transforms::Bool)
+      32         0 @Compiler\src\ssair\ir.jl                                                                                    2164 compact!
+      32         0 @Compiler\src\typeutils.jl                                                                                     55 argtypes_to_type(argtypes::Vector{Any})
+      32         0 @Compiler\src\ssair\inlining.jl                                                                              1428 handle_call!
+      32         0 @Compiler\src\ssair\inlining.jl                                                                              1676 assemble_inline_todo!(ir::Compiler.IRCode, state::Compiler.InliningState{Compiler.NativeInterpreter})
+      32         0 @Compiler\src\ssair\inlining.jl                                                                                76 ssa_inlining_pass!
+      32         0 @Base\array.jl                                                                                                386 copy
+      32         0 @Compiler\src\ssair\domtree.jl                                                                                385 SNCA!(domtree::Compiler.GenericDomTree{false}, blocks::Vector{Compiler.BasicBlock}, max_pre::Int64)
+      32         0 @Compiler\src\ssair\ir.jl                                                                                     707 CFGTransformState!(blocks::Vector{Compiler.BasicBlock}, allow_cfg_transforms::Bool)
+      32         0 @Compiler\src\ssair\domtree.jl                                                                                238 GenericDomTree
+      32         0 @Compiler\src\ssair\domtree.jl                                                                                286 update_level!(nodes::Vector{Compiler.DomTreeNode}, node::Int64, level::Int64)
+      32         0 @Compiler\src\ssair\domtree.jl                                                                                280 compute_domtree_nodes!(domtree::Compiler.GenericDomTree{false})
+      32         0 @Compiler\src\ssair\domtree.jl                                                                                260 update_domtree!
+      32         0 @Base\bitset.jl                                                                                                21 BitSet
+      32         0 @Compiler\src\inferencestate.jl                                                                                16 BitSetBoundedMinPrioritySet
+      32         0 @Drop1\src\sequence_pool.jl                                                                                   242 pseq_collect_positive(values::NTuple{12, Int64}, label::String)
+      32         0 @Drop1\src\star.jl                                                                                            366 pseq_star_run_dag(index::NTuple{12, Int64})
+      32         0 @Base\abstractarray.jl                                                                                        836 similar
+      32         0 @Base\abstractarray.jl                                                                                        824 similar
+      32         0 @Base\abstractarray.jl                                                                                        823 similar
+      32         0 @Base\abstractarray.jl                                                                                       1211 copymutable
+      32         0 @Base\sort.jl                                                                                                1994 _sortperm(A::Base.OneTo{Int64}; alg::Base.Sort.DefaultUnstable, order::Base.Order.By{Drop1.var"#pseq_star_run_dag##0#pseq_star_run_dag##1"{Vector{Drop1.PSeqStarRunNode{Int64}}}, Base.Order.ForwardOrdering}, scratch::Nothing, dims::Base.Pairs{Symbol, Union{}, Nothing, @NamedTuple{}})
+      32         0 @Base\sort.jl                                                                                                1982 _sortperm
+      32         0 @Base\sort.jl                                                                                                1979 #sortperm#30
+      32         0 @Base\sort.jl                                                                                                1968 kwcall(::@NamedTuple{by::Drop1.var"#pseq_star_run_dag##0#pseq_star_run_dag##1"{Vector{Drop1.PSeqStarRunNode{Int64}}}}, ::typeof(sortperm), A::Base.OneTo{Int64})
+      32         0 @Drop1\src\star.jl                                                                                            455 pseq_star_run_dag(index::NTuple{12, Int64})
+      32         0 @Drop1\src\sequence_pool.jl                                                                                    39 Drop1.PSeqPool{Int64}(; small_value_limit::Int64, collect_stats::Bool)
+      32         0 @Base\array.jl                                                                                                626 zeros
+      32         0 @Base\array.jl                                                                                                622 zeros
+      32         0 none                                                                                                            ? #3
+      32         0 @Drop1\src\sequence_pool.jl                                                                                    41 Drop1.PSeqPool{Int64}(; small_value_limit::Int64, collect_stats::Bool)
+      48         0 @Compiler\src\inferencestate.jl                                                                                 7 BitSetBoundedMinPrioritySet
+      48         0 @Compiler\src\inferencestate.jl                                                                                18 BitSetBoundedMinPrioritySet
+      48         0 @juliasrc\smallintset.c                                                                                       116 jl_alloc_int_1d
+      48         0 @juliasrc\smallintset.c                                                                                       213 smallintset_rehash
+      48         0 @juliasrc\smallintset.c                                                                                       197 jl_smallintset_insert
+      48         0 @juliasrc\idset.c                                                                                             108 jl_idset_put_idx
+      48         0 @Base\idset.jl                                                                                                 65 push!(s::IdSet{Union{Core.CodeInstance, Core.MethodInstance, Core.SimpleVector}}, x::Any)
+      48         0 @Compiler\src\typeinfer.jl                                                                                   1576 markinspected!
+      48         0 @Compiler\src\typeinfer.jl                                                                                   1707 add_codeinsts_to_jit!(interp::Compiler.NativeInterpreter, ci::Core.CodeInstance, source_mode::UInt8)
+      48         0 @juliasrc\array.c                                                                                             222 ijl_array_grow_end
+      48         0 @juliasrc\array.c                                                                                             260 ijl_array_ptr_1d_push
+      48         0 @juliasrc\codegen.cpp                                                                                        3308 jl_temporary_root
+      48         0 @juliasrc\codegen.cpp                                                                                        6576 jl_temporary_root
+      48         0 @juliasrc\codegen.cpp                                                                                        3314 jl_temporary_root
+      48         0 @juliasrc\codegen.cpp                                                                                        6601 emit_expr
+      48         0 @juliasrc\codegen.cpp                                                                                        5442 emit_invoke
+      48         0 @juliasrc\codegen.cpp                                                                                        6638 emit_expr
+      48         0 @juliasrc\codegen.cpp                                                                                        6110 emit_ssaval_assign
+      48         0 @juliasrc\codegen.cpp                                                                                        9765 emit_function
+      48         0 @juliasrc\codegen.cpp                                                                                       10148 jl_emit_code
+      48         0 @juliasrc\codegen.cpp                                                                                       10219 jl_emit_codeinst
+      48         0 @juliasrc\jitlayers.cpp                                                                                       819 jl_emit_codeinst_to_jit_impl
+      48         0 @Compiler\src\typeinfer.jl                                                                                   1722 add_codeinsts_to_jit!(interp::Compiler.NativeInterpreter, ci::Core.CodeInstance, source_mode::UInt8)
+      48         0 @Drop1\src\star.jl                                                                                            941 pseq_build_star_csr
+      48         0 @Drop1\src\star.jl                                                                                           1166 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+      56         0 @juliasrc\datatype.c                                                                                          110 jl_new_uninitialized_datatype
+      56         0 @juliasrc\jltypes.c                                                                                          2302 inst_datatype_inner
+      56         0 @juliasrc\jltypes.c                                                                                          2508 jl_inst_arg_tuple_type
+      56         0 @juliasrc\builtins.c                                                                                         2181 jl_f__compute_sparams
+      64         0 @Compiler\src\types.jl                                                                                        396 NativeInterpreter
+      64         0 @Compiler\src\typeinfer.jl                                                                                   1736 typeinf_ext_toplevel(mi::Core.MethodInstance, world::UInt64, source_mode::UInt8, trim_mode::UInt8)
+      64         0 @Compiler\src\inferencestate.jl                                                                               608 InferenceState
+      64         0 @Compiler\src\typeinfer.jl                                                                                   1495 typeinf_ext(interp::Compiler.NativeInterpreter, mi::Core.MethodInstance, source_mode::UInt8)
+      64         0 @Compiler\src\ssair\ir.jl                                                                                     365 NewNodeStream
+      64         0 @Compiler\src\ssair\ir.jl                                                                                     440 IRCode
+      64         0 @Compiler\src\optimize.jl                                                                                    1330 convert_to_ircode(ci::Core.CodeInfo, sv::Compiler.OptimizationState{Compiler.NativeInterpreter})
+      64         0 @Compiler\src\ssair\ir.jl                                                                                     266 Compiler.InstructionStream(len::Int64)
+      64         0 @Compiler\src\ssair\slot2ssa.jl                                                                               894 construct_ssa!(ci::Core.CodeInfo, ir::Compiler.IRCode, sv::Compiler.OptimizationState{Compiler.NativeInterpreter}, domtree::Compiler.GenericDomTree{false}, defuses::Vector{Compiler.SlotInfo}, 𝕃ₒ::Compiler.PartialsLattice{Compiler.ConstsLattice})
+      64         0 @Compiler\src\ssair\ir.jl                                                                                     779 Compiler.IncrementalCompact(code::Compiler.IRCode, cfg_transform::Compiler.CFGTransformState)
+      64         0 @Compiler\src\ssair\domtree.jl                                                                                319 SNCA!(domtree::Compiler.GenericDomTree{false}, blocks::Vector{Compiler.BasicBlock}, max_pre::Int64)
+      64         0 @Drop1\src\sequence_pool.jl                                                                                    34 PSeqPool
+      64         0 @Drop1\src\star.jl                                                                                            811 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+      64         0 @Base\gmp.jl                                                                                                  332 BigInt
+      64         0 @Base\number.jl                                                                                                 7 convert
+      64         0 @Base\gmp.jl                                                                                                  497 big
+      64         0 @Base\gmp.jl                                                                                                  633 cmp
+      64         0 @Base\gmp.jl                                                                                                  747 <
+      64         0 @Base\gmp.jl                                                                                                  722 binomial(n::BigInt, k::BigInt)
+      80         0 @Compiler\src\optimize.jl                                                                                     651 PostOptAnalysisState
+      80         0 @Compiler\src\optimize.jl                                                                                    1009 ipo_dataflow_analysis!(interp::Compiler.NativeInterpreter, opt::Compiler.OptimizationState{Compiler.NativeInterpreter}, ir::Compiler.IRCode, result::Compiler.InferenceResult)
+      80         0 @Compiler\src\optimize.jl                                                                                    1036 optimize(interp::Compiler.NativeInterpreter, opt::Compiler.OptimizationState{Compiler.NativeInterpreter}, caller::Compiler.InferenceResult)
+      80         0 none                                                                                                            ? #pseq_transitions_star_dag!##0
+      80         0 @Drop1\src\star.jl                                                                                            505 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+      88         0 @Base\array.jl                                                                                                573 fill
+      88         0 @Base\array.jl                                                                                                571 fill
+      88         0 @Compiler\src\ssair\ir.jl                                                                                     271 Compiler.InstructionStream(len::Int64)
+      88         0 @Compiler\src\ssair\ir.jl                                                                                     774 Compiler.IncrementalCompact(code::Compiler.IRCode, cfg_transform::Compiler.CFGTransformState)
+      88         0 @Compiler\src\ssair\passes.jl                                                                                1267 sroa_pass!(ir::Compiler.IRCode, inlining::Compiler.InliningState{Compiler.NativeInterpreter})
+      88         0 @Drop1\src\star.jl                                                                                           1074 pseq_star_workspace_slot!
+      88         0 @Drop1\src\star.jl                                                                                           1126 pseq_star_workspace_accumulate_product!
+      88         0 @Drop1\src\star.jl                                                                                           1207 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+      96         0 @Base\boot.jl                                                                                                 671 Array
+      96         0 @Base\abstractarray.jl                                                                                        877 similar
+      96         0 @Base\array.jl                                                                                                409 similar
+      96         0 @Base\abstractarray.jl                                                                                        876 similar
+      96         0 @Base\array.jl                                                                                                701 _array_for_inner
+      96         0 @Base\array.jl                                                                                                704 _array_for
+      96         0 @Compiler\src\ssair\domtree.jl                                                                                259 update_domtree!
+      96         0 @Compiler\src\typeinfer.jl                                                                                   1729 typeinf_ext_toplevel
+      96         0 @Drop1\src\star.jl                                                                                            430 pseq_star_run_dag(index::NTuple{12, Int64})
+     112         0 @Base\generator.jl                                                                                             48 iterate
+     112         0 @Base\array.jl                                                                                                886 collect_to!(dest::Vector{Vector{Int64}}, itr::Base.Generator{UnitRange{Int64}, Drop1.var"#3#4"}, offs::Int64, st::Int64)
+     112         0 @Base\array.jl                                                                                                864 collect_to_with_first!
+     112         0 @Base\array.jl                                                                                                838 collect(itr::Base.Generator{UnitRange{Int64}, Drop1.var"#3#4"})
+     128         0 @juliasrc\genericmemory.c                                                                                      41 jl_alloc_genericmemory_unchecked
+     128         0 @juliasrc\genericmemory.c                                                                                      69 _new_genericmemory_
+     128         0 @juliasrc\genericmemory.c                                                                                     102 jl_alloc_genericmemory
+     128         0 @Compiler\src\optimize.jl                                                                                    1346 slot2reg
+     128         0 @Compiler\src\ssair\ir.jl                                                                                     736 CFGTransformState!(blocks::Vector{Compiler.BasicBlock}, allow_cfg_transforms::Bool)
+     128         0 @Base\gmp.jl                                                                                                  186 bin_ui(a::BigInt, b::UInt32)
+     128         0 @Base\gmp.jl                                                                                                  730 binomial
+     128         0 @Base\gmp.jl                                                                                                  723 binomial(n::BigInt, k::BigInt)
+     144         0 @Drop1\src\star.jl                                                                                            563 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+     160         0 @Compiler\src\ssair\domtree.jl                                                                                242 construct_domtree(blocks::Vector{Compiler.BasicBlock})
+     160         0 @juliasrc\datatype.c                                                                                         1154 ijl_new_bits
+     160         0 @juliasrc\datatype.c                                                                                         1858 ijl_get_nth_field
+     160         0 @juliasrc\datatype.c                                                                                         1874 ijl_get_nth_field_checked
+     160         0 @Compiler\src\typeinfer.jl                                                                                     98 result_edges
+     160         0 @Compiler\src\typeinfer.jl                                                                                    106 finish!(interp::Compiler.NativeInterpreter, caller::Compiler.InferenceState, validation_world::UInt64, time_before::UInt64)
+     160         0 @julialib\julia\sys.dll                                                                                         ? jfptr_finishNOT._86851.1
+     160         0 @Compiler\src\typeinfer.jl                                                                                    237 finish_nocycle(::Compiler.NativeInterpreter, frame::Compiler.InferenceState, time_before::UInt64)
+     160         0 @Drop1\src\star.jl                                                                                            420 pseq_star_run_dag(index::NTuple{12, Int64})
+     160         0 @Base\gmp.jl                                                                                                  172 add(a::BigInt, b::BigInt)
+     160         0 @Base\gmp.jl                                                                                                  505 +
+     192         0 @Base\array.jl                                                                                                440 getindex
+     208         0 @Drop1\src\star.jl                                                                                            373 pseq_star_run_dag(index::NTuple{12, Int64})
+     224         0 @Compiler\src\ssair\passes.jl                                                                                2121 adce_pass!(ir::Compiler.IRCode, inlining::Compiler.InliningState{Compiler.NativeInterpreter})
+     224         0 @Drop1\src\coefficients.jl                                                                                     88 pseq_gamma_binomial!
+     224         0 @Drop1\src\star.jl                                                                                            633 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+     224         0 @Drop1\src\coefficients.jl                                                                                     89 pseq_gamma_binomial!
+     224         0 @Drop1\src\star.jl                                                                                            569 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+     248         0 @Drop1\src\star.jl                                                                                            407 pseq_star_run_dag(index::NTuple{12, Int64})
+     288         0 @Compiler\src\typeinfer.jl                                                                                    229 finish_nocycle(::Compiler.NativeInterpreter, frame::Compiler.InferenceState, time_before::UInt64)
+     288         0 @Drop1\src\star.jl                                                                                            439 pseq_star_run_dag(index::NTuple{12, Int64})
+     296         0 @Drop1\src\star.jl                                                                                           1271 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+     344         0 @Compiler\src\ssair\ir.jl                                                                                     807 IncrementalCompact
+     352         0 @Base\iddict.jl                                                                                                31 IdDict
+     352         0 @Drop1\src\transitions.jl                                                                                      66 pseq_transition_layer_slot!
+     400         0 @Base\dict.jl                                                                                                 293 ht_keyindex2_shorthash!(h::Dict{Tuple, BigInt}, key::NTuple{5, Int64})
+     480         0 @Base\range.jl                                                                                                928 iterate
+     600         0 @Compiler\src\optimize.jl                                                                                    1049 run_passes_ipo_safe(ci::Core.CodeInfo, sv::Compiler.OptimizationState{Compiler.NativeInterpreter}, optimize_until::Nothing)
+     600         0 @Compiler\src\optimize.jl                                                                                    1062 run_passes_ipo_safe
+     600         0 @Compiler\src\optimize.jl                                                                                    1035 optimize(interp::Compiler.NativeInterpreter, opt::Compiler.OptimizationState{Compiler.NativeInterpreter}, caller::Compiler.InferenceResult)
+     608         0 @Drop1\src\star.jl                                                                                            434 pseq_star_run_dag(index::NTuple{12, Int64})
+     680         0 @julialib\julia\sys.dll                                                                                         ? jfptr_optimize_83830.1
+     680         0 @Compiler\src\typeinfer.jl                                                                                    233 finish_nocycle(::Compiler.NativeInterpreter, frame::Compiler.InferenceState, time_before::UInt64)
+    1040         0 @Drop1\src\sequence_pool.jl                                                                                   146 pseq_append_value_id!
+    1040         0 @Drop1\src\sequence_pool.jl                                                                                   165 pseq_append!
+    1040         0 @Drop1\src\sequence_pool.jl                                                                                   159 pseq_append_digit!
+    1088         0 @Drop1\src\star.jl                                                                                            746 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+    1128         0 @julialib\julia\sys.dll                                                                                         ? jfptr_finish_nocycle_88530.1
+    1128         0 @Compiler\src\abstractinterpretation.jl                                                                      4672 typeinf(interp::Compiler.NativeInterpreter, frame::Compiler.InferenceState)
+    1160         0 @Compiler\src\typeinfer.jl                                                                                   1501 typeinf_ext(interp::Compiler.NativeInterpreter, mi::Core.MethodInstance, source_mode::UInt8)
+    1224         0 @Compiler\src\typeinfer.jl                                                                                   1728 typeinf_ext_toplevel
+    1320         0 @Compiler\src\typeinfer.jl                                                                                   1737 typeinf_ext_toplevel(mi::Core.MethodInstance, world::UInt64, source_mode::UInt8, trim_mode::UInt8)
+    1384         0 @julialib\julia\sys.dll                                                                                         ? jfptr_typeinf_ext_toplevel_86679.1
+    1384         0 @juliasrc\gf.c                                                                                                480 jl_type_infer
+    1384         0 @juliasrc\gf.c                                                                                               3727 jl_compile_method_internal
+    1384         0 @juliasrc\gf.c                                                                                               4201 _jl_invoke
+    1384         0 @juliasrc\gf.c                                                                                               4410 ijl_apply_generic
+    1552         0 @Drop1\src\star.jl                                                                                            429 pseq_star_run_dag(index::NTuple{12, Int64})
+    1836         0 @Drop1\src\transitions.jl                                                                                     105 pseq_transition_layer_accumulate_signed!
+    1836         0 @Drop1\src\transitions.jl                                                                                     342 pseq_transitions!(workspace::Drop1.PSeqTransitionWorkspace{Int128}, weights::Vector{Int64}, total_weight::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128}; filter_zeros::Bool, target_final_weight::Nothing)
+    2080         0 @Base\set.jl                                                                                                  137 push!
+    2080         0 @Drop1\src\star.jl                                                                                            745 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+    3136         0 @Drop1\src\series_minimize.jl                                                                                 174 pseq_minimize_reverse_trie(nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+    3232         0 @Drop1\src\star.jl                                                                                            808 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+    4032         0 @Drop1\src\series_minimize.jl                                                                                 109 pseq_minimize_reverse_trie(nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+    4544         0 @Base\dict.jl                                                                                                 472 get!(default::Base.var"#get!##0#get!##1"{Vector{Pair{Int64, Int128}}}, h::Dict{Int64, Vector{Pair{Int64, Int128}}}, key::Int64)
+    4736         0 @Drop1\src\star.jl                                                                                           1258 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+    4992         0 @Base\dict.jl                                                                                                 148 rehash!(h::Dict{Int64, Vector{Pair{Int64, Int128}}}, newsz::Int64)
+    5960         0 @juliasrc\datatype.c                                                                                         1556 ijl_box_int64
+   10952         0 @Drop1\src\star.jl                                                                                            627 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+   12120         0 @Base\abstractarray.jl                                                                                        827 similar
+   12120         0 @Base\array.jl                                                                                                693 _similar_for
+   12120         0 @Base\array.jl                                                                                                765 _collect
+   12120         0 @Base\array.jl                                                                                                759 collect
+   12120         0 @Drop1\src\star.jl                                                                                           1259 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+   12152         0 @Base\abstractarray.jl                                                                                        838 similar
+   12368         0 @Base\boot.jl                                                                                                 661 Array
+   12480         0 @Drop1\src\star.jl                                                                                           1246 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+   12560         0 @Base\dict.jl                                                                                                  80 Dict
+   16384         0 @Base\dict.jl                                                                                                   ? pseq_accumulate_borrowed!
+   16384         0 @Drop1\src\transitions.jl                                                                                     237 pseq_transitions!(workspace::Drop1.PSeqTransitionWorkspace{Int128}, weights::Vector{Int64}, total_weight::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128}; filter_zeros::Bool, target_final_weight::Nothing)
+   17088         0 @Drop1\src\star.jl                                                                                           1282 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+   17424         0 @Drop1\src\star.jl                                                                                           1270 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+   21048         0 @Drop1\src\star.jl                                                                                            639 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+   21256         0 @Base\dict.jl                                                                                                 151 rehash!(h::Dict{Drop1.PSeqStateKey, Int128}, newsz::Int64)
+   23248         0 @Base\dict.jl                                                                                                 150 rehash!(h::Dict{Drop1.PSeqStateKey, Int128}, newsz::Int64)
+   29040         0 @Drop1\src\reverse_trie.jl                                                                                    126 pseq_normalize_weighted_state(entries::Vector{Pair{Int64, Int128}})
+   29928         0 @Base\dict.jl                                                                                                 169 rehash!(h::Dict{Tuple, BigInt}, newsz::Int64)
+   30032         0 @Drop1\src\series_minimize.jl                                                                                 152 pseq_minimize_reverse_trie(nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+   32000         0 @Drop1\src\coefficients.jl                                                                                    266 pseq_output_coefficient
+   32128         0 @Base\gmp.jl                                                                                                  332 BigInt(x::Int64)
+   32192         0 @Base\gmp.jl                                                                                                  218 set_si(a::Int32)
+   32192         0 @Base\gmp.jl                                                                                                  315 BigInt
+   32480         0 @Base\gmp.jl                                                                                                   70 _
+   32480         0 @Base\gmp.jl                                                                                                   69 BigInt
+   32576         0 @Drop1\src\star.jl                                                                                           1261 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+   32792         0 @Drop1\src\star.jl                                                                                            796 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+   39104         0 @Drop1\src\series_minimize.jl                                                                                 110 pseq_minimize_reverse_trie(nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+   43776         0 @Drop1\src\series_minimize.jl                                                                                 171 pseq_minimize_reverse_trie(nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+   44224         0 @Drop1\src\star.jl                                                                                            770 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+   46752         0 @Base\dict.jl                                                                                                 455 get!(default::Base.var"#get!##0#get!##1"{Vector{Pair{Int64, Int128}}}, h::Dict{Int64, Vector{Pair{Int64, Int128}}}, key::Int64)
+   49472         0 @Base\dict.jl                                                                                                 270 ht_keyindex2_shorthash!(h::Dict{Drop1.PSeqStateKey, Int128}, key::Drop1.PSeqStateKey)
+   51296         0 @Base\abstractdict.jl                                                                                         560 get!
+   52320         0 @juliasrc\builtins.c                                                                                          948 arg_tuple
+   52320         0 @juliasrc\builtins.c                                                                                          876 jl_f__apply_iterate
+   52320         0 @Base\tuple.jl                                                                                                487 _totuple
+   52320         0 @Base\tuple.jl                                                                                                450 Tuple
+   65536         0 @Drop1\src\star.jl                                                                                            524 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+   67120         0 @Base\genericmemory.jl                                                                                        260 _setindex!
+   67120         0 @Base\genericmemory.jl                                                                                        267 setindex!
+   67120         0 @Base\dict.jl                                                                                                 327 _setindex!
+   73904         0 @Base\dict.jl                                                                                                 157 rehash!(h::Dict{Drop1.PSeqStateKey, Int128}, newsz::Int64)
+   81200         0 @Drop1\src\reverse_trie.jl                                                                                    109 pseq_normalize_weighted_state(entries::Vector{Pair{Int64, Int128}})
+  101360         0 @Drop1\src\reverse_trie.jl                                                                                    431 pseq_materialize_reverse_trie(pool::Drop1.PSeqPool{Int64}, nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+  115988         0 @Drop1\src\transitions.jl                                                                                      37 pseq_transition_layer_ensure!
+  120104         0 @Drop1\src\star.jl                                                                                            830 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+  181768         0 @Drop1\src\reverse_trie.jl                                                                                    439 pseq_materialize_reverse_trie(pool::Drop1.PSeqPool{Int64}, nodes::Vector{Drop1.PSeqTrieNode{Int128}}, root_id::Int64, root_scale::Int128)
+  210432         0 @Drop1\src\reverse_trie.jl                                                                                    120 pseq_normalize_weighted_state(entries::Vector{Pair{Int64, Int128}})
+  241152         0 @Drop1\src\star.jl                                                                                           1254 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+  243264         0 @Base\array.jl                                                                                                436 getindex
+  262168         0 @Drop1\src\star.jl                                                                                            572 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+  268504         0 @Drop1\src\star.jl                                                                                            677 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+  268544         0 @Base\dict.jl                                                                                                 316 ht_keyindex2_shorthash!(h::Dict{Drop1.PSeqStateKey, Int128}, key::Drop1.PSeqStateKey)
+  271664         0 @Base\dict.jl                                                                                                 358 setindex!(h::Dict{Drop1.PSeqStateKey, Int128}, v0::Int128, key::Drop1.PSeqStateKey)
+  283128         0 @Drop1\src\star.jl                                                                                            837 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+  283216         0 @Drop1\src\star.jl                                                                                             61 pseq_star_accumulate_product!
+  320672         0 @Drop1\src\star.jl                                                                                           1264 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+  336416         0 @Base\boot.jl                                                                                                 649 Array
+  384360         0 @Base\dict.jl                                                                                                 159 rehash!(h::Dict{Tuple{Int64, Int64, Int64}, Int64}, newsz::Int64)
+  456608         0 @Drop1\src\transitions.jl                                                                                      36 pseq_transition_layer_ensure!
+  503024         0 @juliasrc\gc-stock.c                                                                                          784 ijl_gc_small_alloc
+  518904         0 @Drop1\src\star.jl                                                                                           1255 pseq_weighted_determinize_star_spa(graph::Dict{Int64, Vector{Drop1.PSeqAutomatonEdge{Int128}}}, root_id::Int64, pool::Drop1.PSeqPool{Int64}, ::Type{Int128}; virtual_root_total::Int64)
+  571112         0 @Drop1\src\transitions.jl                                                                                     146 pseq_transition_layer_accumulate_product!
+  571112         0 @Drop1\src\transitions.jl                                                                                     275 pseq_transitions!(workspace::Drop1.PSeqTransitionWorkspace{Int128}, weights::Vector{Int64}, total_weight::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128}; filter_zeros::Bool, target_final_weight::Nothing)
+  572596         0 @Drop1\src\transitions.jl                                                                                      62 pseq_transition_layer_slot!
+  572660         0 @Base\array.jl                                                                                               1545 resize!(a::Vector{Compiler.SNCAData}, nl_::Int64)
+  617256         0 @Drop1\src\star.jl                                                                                             45 pseq_star_accumulate!(target::Dict{Drop1.PSeqStateKey, Int128}, key::Drop1.PSeqStateKey, value::Int128, sign::Int64)
+  887520         0 @Drop1\src\sequence_pool.jl                                                                                   100 pseq_create_link!
+  895256         0 @Drop1\src\transitions.jl                                                                                     338 pseq_transitions!(workspace::Drop1.PSeqTransitionWorkspace{Int128}, weights::Vector{Int64}, total_weight::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128}; filter_zeros::Bool, target_final_weight::Nothing)
+ 1177584         0 @Drop1\src\star.jl                                                                                           1157 pseq_weighted_determinize_star_spa
+ 1177584         0 @Drop1\src\star.jl                                                                                            822 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+ 1484588         0 @Drop1\src\transitions.jl                                                                                     199 pseq_transitions!
+ 1484588         0 @Drop1\src\star.jl                                                                                            766 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+ 1799096         0 @Drop1\src\sequence_pool.jl                                                                                   102 pseq_create_link!
+ 1863444         0 @juliasrc\genericmemory.c                                                                                      41 jl_alloc_genericmemory_unchecked
+ 1922076         0 @juliasrc\gc-stock.c                                                                                          814 jl_gc_alloc_
+ 2023568         0 @Drop1\src\star.jl                                                                                            794 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+ 2098216         0 @Drop1\src\sequence_pool.jl                                                                                   104 pseq_create_link!
+ 2104768         0 @Base\sort.jl                                                                                                1130 _sort!(v::Vector{Drop1.PSeqAutomatonEdge{Int128}}, a::Base.Sort.ScratchQuickSort{Missing, Missing, Base.Sort.InsertionSortAlg}, o::Base.Order.By{Drop1.var"#pseq_build_star_input_automaton##2#pseq_build_star_input_automaton##3", Base.Order.ForwardOrdering}, kw::@NamedTuple{scratch::Nothing, lo::Int64, hi::In…
+ 2104768         0 @Base\sort.jl                                                                                                1125 _sort!
+ 2104768         0 @Base\sort.jl                                                                                                1382 _sort!(v::Vector{Drop1.PSeqAutomatonEdge{Int128}}, a::Base.Sort.StableCheckSorted{Base.Sort.ScratchQuickSort{Missing, Missing, Base.Sort.InsertionSortAlg}}, o::Base.Order.By{Drop1.var"#pseq_build_star_input_automaton##2#pseq_build_star_input_automaton##3", Base.Order.ForwardOrdering}, kw::@NamedTuple{scratc…
+ 2104768         0 @Base\sort.jl                                                                                                 782 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                 507 make_scratch
+ 2104792         0 @Base\sort.jl                                                                                                 733 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                 804 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                 749 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                 688 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                 563 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                1594 _sort!
+ 2104792         0 @Base\sort.jl                                                                                                1741 #sort!#24
+ 2104792         0 @Base\sort.jl                                                                                                1734 sort!
+ 2179024         0 @Drop1\src\star.jl                                                                                            771 pseq_build_star_input_automaton(root_edges::Dict{Drop1.PSeqEdgeKey, Int128}, root_total::Int64, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+ 2250912         0 @Base\array.jl                                                                                               1618 sizehint!(a::Vector{Int64}, sz::Int64; first::Bool, shrink::Bool)
+ 2250912         0 @Base\array.jl                                                                                               1591 sizehint!
+ 2332400         0 @Base\dict.jl                                                                                                 160 rehash!(h::Dict{Drop1.PSeqStateKey, Int128}, newsz::Int64)
+ 2366048         0 @Base\boot.jl                                                                                                 648 Array
+ 2552048         0 @Base\dict.jl                                                                                                 339 _setindex!
+ 2614624         0 @Base\dict.jl                                                                                                 365 setindex!(h::Dict{Tuple{Int64, Int64, Int64}, Int64}, v0::Int64, key::Tuple{Int64, Int64, Int64})
+ 3268816         0 @Base\array.jl                                                                                               1348 _push!
+ 3268816         0 @Base\array.jl                                                                                               1345 push!
+ 3878480         0 @Drop1\src\star.jl                                                                                            671 pseq_transitions_star_dag!(dag::Drop1.PSeqStarRunDAG{Int64}, pool::Drop1.PSeqPool{Int64}, kernel::Drop1.PSeqKernel{Int128})
+ 4507360         0 @Drop1\src\star.jl                                                                                            816 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+ 4783792         0 @Drop1\src\sequence_pool.jl                                                                                   125 pseq_append_small_value_id!
+ 4783792         0 @Drop1\src\sequence_pool.jl                                                                                   157 pseq_append_digit!
+ 5767364         0 @Drop1\src\star.jl                                                                                            817 pseq_run_star_input(index::NTuple{12, Int64}, ::Type{Int128}; with_stats::Bool, minimize_trie::Bool)
+ 6092388         0 @Base\array.jl                                                                                               1101 array_new_memory
+ 6092388         0 @Base\array.jl                                                                                               1181 _growend_internal!(a::Vector{Compiler.SNCAData}, delta::Int64, len::Int64)
+ 6092388         0 @Base\array.jl                                                                                               1205 _growend!
+ 9435120         0 @juliasrc\gc-stock.c                                                                                         3959 ijl_gc_managed_malloc
+ 9435120         0 @juliasrc\genericmemory.c                                                                                      38 jl_alloc_genericmemory_unchecked
+11298884         0 @Base\boot.jl                                                                                                 588 GenericMemory
+11858836         0 @Drop1\src\star.jl                                                                                            802 pseq_run_star_input
+11858836         0 @Drop1\src\star.jl                                                                                            893 drop1_star(index::NTuple{12, Int64}; with_stats::Bool, coefficient_backend::Symbol, minimize_trie::Bool)
+11858836         0 @Drop1\src\star.jl                                                                                            872 drop1_star(index::NTuple{12, Int64})
+11860220  11860220 @juliasrc\gc-alloc-profiler.h                                                                                  43 maybe_record_alloc_to_profile
+11860220         0 @juliasrc\julia.h                                                                                            2319 jl_apply
+11860220         0 @juliasrc\interpreter.c                                                                                       123 do_call
+11860220         0 @juliasrc\interpreter.c                                                                                       243 eval_value
+11860220         0 @juliasrc\interpreter.c                                                                                       581 eval_body
+11860220         0 @juliasrc\interpreter.c                                                                                       558 eval_body
+11860220         0 @juliasrc\interpreter.c                                                                                       884 jl_interpret_toplevel_thunk
+11860220         0 [any unknown stackframes]
+11860220         0 @julialib\julia\sys.dll                                                                                         ? [unknown function]
+11860220         0 @juliasrc\toplevel.c                                                                                          742 jl_toplevel_eval_flex
+11860220         0 @REPL\src\REPL.jl                                                                                             313 __repl_entry_eval_expanded_with_loc(mod::Module, ast::Any, toplevel_file::Ref{Ptr{UInt8}}, toplevel_line::Ref{UInt64})
+11860220         0 @REPL\src\REPL.jl                                                                                             320 toplevel_eval_with_hooks(mod::Module, ast::Any, toplevel_file::Any, toplevel_line::Any)
+11860220         0 @REPL\src\REPL.jl                                                                                             324 toplevel_eval_with_hooks(mod::Module, ast::Any, toplevel_file::Any, toplevel_line::Any)
+11860220         0 @REPL\src\REPL.jl                                                                                             317 toplevel_eval_with_hooks
+11860220         0 @REPL\src\REPL.jl                                                                                             342 eval_user_input(ast::Any, backend::REPL.REPLBackend, mod::Module)
+11860220         0 @REPL\src\REPL.jl                                                                                             484 repl_backend_loop(backend::REPL.REPLBackend, get_module::Function)
+11860220         0 @REPL\src\REPL.jl                                                                                             444 start_repl_backend(backend::REPL.REPLBackend, consumer::Any; get_module::Function)
+11860220         0 @REPL\src\REPL.jl                                                                                             441 start_repl_backend
+11860220         0 @REPL\src\REPL.jl                                                                                             707 run_repl(repl::REPL.AbstractREPL, consumer::Any; backend_on_current_task::Bool, backend::Any)
+11860220         0 @REPL\src\REPL.jl                                                                                             692 run_repl(repl::REPL.AbstractREPL, consumer::Any)
+11860220         0 C:\Users\Y_K_\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\compiled\v1.13\REPL\u0gqU_diVHu.dll     ? jfptr_run_repl_18971.1
+11860220         0 @Base\client.jl                                                                                               505 run_std_repl(REPL::Module, quiet::Bool, banner::Symbol, history_file::Bool)
+11860220         0 @julialib\julia\sys.dll                                                                                         ? jfptr_run_std_repl_65213.1
+11860220         0 @Base\client.jl                                                                                               526 run_main_repl(interactive::Bool, quiet::Bool, banner::Symbol, history_file::Bool)
+11860220         0 @Base\client.jl                                                                                               618 repl_main
+11860220         0 @Base\client.jl                                                                                               588 _start()
+11860220         0 @julialib\julia\sys.dll                                                                                         ? jfptr__start_51917.1
+11860220         0 @juliasrc\jlapi.c                                                                                             985 true_main
+11860220         0 @juliasrc\jlapi.c                                                                                            1152 jl_repl_entrypoint
+11860220         0 C:/buildkite-agent/builds/windows-amdci6-2/julialang/julia-ci/cli\loader_exe.c                                 58 mainCRTStartup
+11860220         0 C:\WINDOWS\System32\KERNEL32.DLL                                                                                ? BaseThreadInitThunk
+11860220         0 C:\WINDOWS\SYSTEM32\ntdll.dll                                                                                   ? RtlUserThreadStart
+Total snapshots: 22457
+Total bytes: 11860220

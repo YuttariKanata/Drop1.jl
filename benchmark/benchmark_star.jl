@@ -7,9 +7,9 @@ function benchmark_star_case(label, index; samples::Int=20)
     fused == reference ||
         error("fused/reference mismatch for $label: $index")
 
-    ordinary_trial = @benchmark drop1($index) samples=$samples evals=1
-    fused_trial = @benchmark drop1_star($index) samples=$samples evals=1
-    reference_trial = @benchmark drop1_star_reference($index) samples=$samples evals=1
+    ordinary_trial = @benchmark drop1($index) samples=samples evals=1
+    fused_trial = @benchmark drop1_star($index) samples=samples evals=1
+    reference_trial = @benchmark drop1_star_reference($index) samples=samples evals=1
 
     ordinary_time = minimum(ordinary_trial).time / 1.0e6
     fused_time = minimum(fused_trial).time / 1.0e6

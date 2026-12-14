@@ -1,0 +1,170 @@
+ Count  Overhead File                                      Line Function
+ =====  ======== ====                                      ==== ========
+     3         3 @Drop1\src\coefficients.jl                 17 pseq_checked_mul_int128
+     3         1 @Base\dict.jl                             248 ht_keyindex(h::Dict{Tuple, Int128}, key::NTuple{14, Int64})
+     3         0 @Base\dict.jl                             365 setindex!(h::Dict{Tuple, Int128}, v0::Int128, key::NTuple{16, Int64})
+     3         0 @Drop1\src\coefficients.jl                 26 pseq_checked_mul_int128
+     3         3 @Base\int.jl                             1048 *
+     3         1 @Base\dict.jl                             701 _iterate_dict
+     3         0 @Base\dict.jl                             244 ht_keyindex
+     3         0 @Drop1\src\matrix_target_coefficient.jl   343 pseq_matrix_accumulate_product
+     3         3 @Base\dict.jl                             238 ht_keyindex(h::Dict{Tuple, Int128}, key::NTuple{14, Int64})
+     3         0 @Drop1\src\matrix_target_coefficient.jl    71 pseq_target_pattern_components(n::Int64, a_vertices::Vector{Int64})
+     3         3 @Drop1\src\matrix_target_coefficient.jl   368 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+     3         0 @Drop1\src\matrix_target_coefficient.jl   705 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+     3         0 @Base\bitarray.jl                         666 unsafe_bitgetindex
+     3         0 @Base\bitarray.jl                         123 get_chunks_id
+     3         0 @Base\genericmemory.jl                     91 _unsetindex!
+     3         3 @Drop1\src\matrix_target_coefficient.jl   622 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+     3         0 @Base\dict.jl                             690 skip_deleted
+     3         1 @Base\dict.jl                             281 ht_keyindex2_shorthash!(h::Dict{Tuple, Int128}, key::NTuple{14, Int64})
+     3         0 @Drop1\src\matrix_target_coefficient.jl   525 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+     3         0 @Drop1\src\matrix_target_coefficient.jl   106 pseq_target_pattern_components(n::Int64, a_vertices::Vector{Int64})
+     3         0 @Base\dict.jl                             362 setindex!(h::Dict{Tuple, Int128}, v0::Int128, key::NTuple{12, Int64})
+     3         0 @Drop1\src\matrix_target_coefficient.jl   635 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+     4         4 @Base\abstractarray.jl                   1254 _iterate_abstractarray
+     4         0 @Drop1\src\matrix_target_coefficient.jl   492 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+     4         0 @Drop1\src\matrix_target_coefficient.jl    87 pseq_target_pattern_components(n::Int64, a_vertices::Vector{Int64})
+     4         0 @Base\genericmemory.jl                    267 setindex!
+     4         4 @Base\genericmemory.jl                    260 _setindex!
+     4         0 @Base\dict.jl                             250 ht_keyindex(h::Dict{Tuple, Int128}, key::NTuple{14, Int64})
+     4         0 @Drop1\src\matrix_target_coefficient.jl   326 pseq_matrix_vertex_weight
+     4         4 @Base\boot.jl                             595 memoryref
+     4         0 @Base\hashing.jl                           55 hash_mix_linear
+     4         0 @Base\array.jl                            838 collect
+     4         0 @Base\array.jl                            864 collect_to_with_first!
+     4         0 @Base\array.jl                            886 collect_to!
+     4         1 @Drop1\src\matrix_target_coefficient.jl   490 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+     5         5 @Drop1\src\matrix_target_coefficient.jl   694 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{14, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+     5         0 @Drop1\src\matrix_target_coefficient.jl   681 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+     5         0 @Base\array.jl                            622 zeros
+     5         0 @Base\array.jl                            626 zeros
+     5         0 @Base\array.jl                            359 fill!
+     5         0 @Base\array.jl                            363 _fill!
+     5         0 @Base\dict.jl                             227 empty!
+     5         0 @Drop1\src\matrix_target_coefficient.jl   663 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+     5         5 @Drop1\src\matrix_target_coefficient.jl     ? pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+     5         0 @Base\dict.jl                             134 isslotempty
+     5         0 @Base\array.jl                           1591 sizehint!
+     5         0 @Base\array.jl                           1618 sizehint!(a::Vector{Tuple{Int64, Int64, UInt8}}, sz::Int64; first::Bool, shrink::Bool)
+     5         0 @Base\generator.jl                         48 iterate
+     5         0 none                                        ? #pseq_target_pattern_components##0
+     5         0 @Base\promotion.jl                        653 min
+     5         5 @Base\essentials.jl                       854 ifelse
+     6         0 @Base\boot.jl                             661 Array
+     6         0 @Base\abstractarray.jl                   1255 _iterate_abstractarray
+     6         0 @Drop1\src\matrix_target_coefficient.jl   682 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{8, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+     6         6 @Drop1\src\matrix_target_coefficient.jl     ? pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+     6         0 @Drop1\src\coefficients.jl                 84 pseq_gamma_binomial!
+     6         6 @Base\essentials.jl                       401 getindex
+     6         0 @Drop1\src\matrix_target_coefficient.jl   691 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+     6         0 @Base\range.jl                            924 iterate
+     6         0 @Base\range.jl                            700 isempty
+     6         3 @Drop1\src\matrix_target_coefficient.jl   365 pseq_matrix_edge_cap
+     6         0 @Drop1\src\coefficients.jl                 29 pseq_checked_mul_int128
+     6         2 @Drop1\src\coefficients.jl                 39 pseq_checked_mul_int128
+     7         1 @Drop1\src\matrix_target_coefficient.jl   552 pseq_matrix_target_local_coefficient!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64})
+     7         0 @Base\operators.jl                        425 >
+     7         0 @Base\hashing.jl                           57 hash_finalizer
+     7         0 @Drop1\src\matrix_target_coefficient.jl    68 pseq_target_pattern_components(n::Int64, a_vertices::Vector{Int64})
+     8         0 @Drop1\src\coefficients.jl                 34 pseq_checked_mul_int128
+     8         0 @Drop1\src\matrix_target_coefficient.jl   826 pseq_matrix_target_forward!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, root::NTuple{16, Int64}, target_index::Int64)
+     8         0 @Base\dict.jl                             705 iterate
+     8         0 @Drop1\src\matrix_target_coefficient.jl   692 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+     8         0 @Base\dict.jl                             276 ht_keyindex2_shorthash!(h::Dict{Tuple, Int128}, key::NTuple{14, Int64})
+     8         0 @Base\int.jl                              585 >>
+     8         8 @Base\int.jl                              579 >>
+     8         0 @Drop1\src\matrix_target_coefficient.jl   332 pseq_matrix_vertex_weight
+     8         0 @Drop1\src\matrix_target_coefficient.jl   489 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+     9         9 @Base\int.jl                               86 -
+     9         0 @Base\operators.jl                        320 !=
+    10         0 @Base\abstractarray.jl                   1247 iterate
+    10         0 @Drop1\src\matrix_target_coefficient.jl   556 pseq_matrix_target_local_coefficient!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64})
+    10        10 @Base\Base_compiler.jl                     57 getproperty
+    10         5 @Base\range.jl                            928 iterate
+    10         0 @Base\array.jl                           1181 _growend_internal!(a::Vector{Int64}, delta::Int64, len::Int64)
+    10         0 @Base\array.jl                           1101 array_new_memory
+    11         0 @Base\array.jl                           1020 setindex!
+    11        10 @Base\array.jl                           1025 _setindex!
+    11        11 @Drop1\src\matrix_target_coefficient.jl   239 pseq_matrix_canonical_state
+    11        11 @Base\int.jl                               83 <
+    11         0 @Base\int.jl                              569 ==
+    11         0 @Drop1\src\matrix_target_coefficient.jl   497 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+    11         0 @Base\array.jl                            436 getindex
+    12         0 @Drop1\src\matrix_target_coefficient.jl   603 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+    13         0 @Base\array.jl                           1345 push!
+    13         0 @Base\array.jl                           1348 _push!
+    13         0 @Base\array.jl                           1205 _growend!
+    14         0 @Base\operators.jl                        653 +
+    14         0 @Drop1\src\matrix_target_coefficient.jl   620 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+    16         0 @Base\boot.jl                             648 Array
+    17        17 @Base\array.jl                              ? pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+    17         0 @Base\dict.jl                             358 setindex!(h::Dict{Tuple, Int128}, v0::Int128, key::NTuple{14, Int64})
+    19         0 @Drop1\src\matrix_target_coefficient.jl   485 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+    19         0 @Drop1\src\matrix_target_coefficient.jl   342 pseq_matrix_accumulate_product
+    19        19 @Base\int.jl                               87 +
+    19        19 @Drop1\src\matrix_target_coefficient.jl   565 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+    19        19 @Base\int.jl                              424 xor
+    20         0 @Base\hashing.jl                           59 hash_finalizer
+    21        20 @Drop1\src\matrix_target_coefficient.jl   604 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{14, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+    21         2 @Drop1\src\matrix_target_coefficient.jl   505 pseq_matrix_path_value!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, path::Drop1.PSeqTargetPath, a::Vector{Int64})
+    21         0 @Base\dict.jl                             244 ht_keyindex(h::Dict{Tuple, Int128}, key::NTuple{14, Int64})
+    26         1 @Drop1\src\matrix_target_coefficient.jl     ? pseq_matrix_add_child_coefficient!(::Type{Int128}, contributions::Dict{Tuple, Int128}, child::NTuple{16, Int64}, value::Int128)
+    26        26 @Base\boot.jl                             588 GenericMemory
+    27         0 @Base\hashing.jl                           63 hash_64_64
+    29        29 @Base\promotion.jl                        641 ==
+    30         0 @Drop1\src\matrix_target_coefficient.jl   597 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{16, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+    31         0 @Base\hashing.jl                           75 hash
+    32         0 @Base\bitarray.jl                         668 unsafe_bitgetindex
+    32        32 @Base\boot.jl                             649 Array
+    32         0 @Base\dict.jl                             129 hashindex
+    32         0 @Base\hashing.jl                           40 hash
+    32         0 @Base\tuple.jl                            576 hash
+    32         1 @Base\hashing.jl                           76 hash
+    34         0 @Drop1\src\matrix_target_coefficient.jl   172 pseq_target_build_pattern(n::Int64, selected_edges::Vector{Int64}, even_dominoes::Int64)
+    35         0 @Drop1\src\matrix_target_coefficient.jl   296 pseq_matrix_add_child_coefficient!(::Type{Int128}, contributions::Dict{Tuple, Int128}, child::NTuple{14, Int64}, value::Int128)
+    35         0 @Drop1\src\matrix_target_coefficient.jl   187 pseq_target_pattern_walk!(groups::Vector{Vector{Drop1.PSeqTargetPattern}}, n::Int64, selected_edges::Vector{Int64}, used::BitVector, edge::Int64, even_dominoes::Int64, last_odd_edge::Int64)
+    36         0 @Base\bitarray.jl                         674 getindex
+    37         0 @Drop1\src\matrix_target_coefficient.jl   676 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{14, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+    37         0 @Base\dict.jl                             460 get!(default::Drop1.var"#pseq_matrix_target_children!##0#pseq_matrix_target_children!##1"{Int64}, h::Dict{Int64, Vector{Vector{Drop1.PSeqTargetPattern}}}, key::Int64)
+    37         0 @Drop1\src\matrix_target_coefficient.jl   677 #pseq_matrix_target_children!##0
+    37         0 @Drop1\src\matrix_target_coefficient.jl   227 pseq_target_pattern_groups(n::Int64)
+    37         0 @Drop1\src\matrix_target_coefficient.jl   193 pseq_target_pattern_walk!(groups::Vector{Vector{Drop1.PSeqTargetPattern}}, n::Int64, selected_edges::Vector{Int64}, used::BitVector, edge::Int64, even_dominoes::Int64, last_odd_edge::Int64)
+    37         0 @Drop1\src\matrix_target_coefficient.jl   207 pseq_target_pattern_walk!(groups::Vector{Vector{Drop1.PSeqTargetPattern}}, n::Int64, selected_edges::Vector{Int64}, used::BitVector, edge::Int64, even_dominoes::Int64, last_odd_edge::Int64)
+    41         0 @Base\dict.jl                             505 get
+    43        43 @Base\essentials.jl                       975 getindex
+    45        21 @Drop1\src\matrix_target_coefficient.jl   821 pseq_matrix_target_forward!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, root::NTuple{16, Int64}, target_index::Int64)
+    98         0 @Drop1\src\matrix_target_coefficient.jl   553 pseq_matrix_target_local_coefficient!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64})
+   105        68 @Drop1\src\matrix_target_coefficient.jl   610 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{14, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+   118         0 @Drop1\src\matrix_target_coefficient.jl   590 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{10, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+   192         0 @Drop1\src\matrix_target_coefficient.jl   601 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{12, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+   192         0 @Base\tuple.jl                            450 Tuple
+   192       192 @Base\tuple.jl                            487 _totuple
+   442         2 @Drop1\src\matrix_target_coefficient.jl   629 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{10, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+   570         8 @Drop1\src\matrix_target_coefficient.jl   655 pseq_matrix_target_allocate!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{10, Int64}, pattern::Drop1.PSeqTargetPattern, a::Vector{Int64}, position_index::Int64, remaining_weight::Int64, remaining_ca…
+   572         1 @Drop1\src\matrix_target_coefficient.jl   715 pseq_matrix_target_children!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, c::NTuple{10, Int64}, target_index::Int64, child_coefficients::Dict{Tuple, Int128})
+   647         2 @Drop1\src\matrix_target_coefficient.jl   807 pseq_matrix_target_forward!(ctx::Drop1.PSeqMatrixTargetContext{Int128, Int64}, root::NTuple{16, Int64}, target_index::Int64)
+   700         0 @Base\task.jl                            1196 wait_forever()
+   700       699 @Base\task.jl                            1297 wait()
+   700         0 @Base\client.jl                           588 _start()
+   700         0 @Base\client.jl                           618 repl_main
+   700         0 @Base\client.jl                           526 run_main_repl(interactive::Bool, quiet::Bool, banner::Symbol, history_file::Bool)
+   700         0 @Base\client.jl                           505 run_std_repl(REPL::Module, quiet::Bool, banner::Symbol, history_file::Bool)
+   700         0 @REPL\src\REPL.jl                         692 run_repl(repl::REPL.AbstractREPL, consumer::Any)
+   700         0 @REPL\src\REPL.jl                         707 run_repl(repl::REPL.AbstractREPL, consumer::Any; backend_on_current_task::Bool, backend::Any)
+   700         0 @REPL\src\REPL.jl                         441 start_repl_backend
+   700         0 @REPL\src\REPL.jl                         444 start_repl_backend(backend::REPL.REPLBackend, consumer::Any; get_module::Function)
+   700         0 @REPL\src\REPL.jl                         484 repl_backend_loop(backend::REPL.REPLBackend, get_module::Function)
+   700         0 @REPL\src\REPL.jl                         342 eval_user_input(ast::Any, backend::REPL.REPLBackend, mod::Module)
+   700         0 @REPL\src\REPL.jl                         317 toplevel_eval_with_hooks
+   700         0 @REPL\src\REPL.jl                         324 toplevel_eval_with_hooks(mod::Module, ast::Any, toplevel_file::Any, toplevel_line::Any)
+   700         0 @REPL\src\REPL.jl                         320 toplevel_eval_with_hooks(mod::Module, ast::Any, toplevel_file::Any, toplevel_line::Any)
+   700         0 @REPL\src\REPL.jl                         313 __repl_entry_eval_expanded_with_loc(mod::Module, ast::Any, toplevel_file::Ref{Ptr{UInt8}}, toplevel_line::Ref{UInt64})
+   700         0 REPL[9]                                     1 save_matrix_cpu_profile(path::String, c::Vector{Int64}, weights::Vector{Int64}, algorithm::Symbol)
+   700         0 REPL[9]                                     9 save_matrix_cpu_profile(path::String, c::Vector{Int64}, weights::Vector{Int64}, algorithm::Symbol; reps::Int64)
+   700         0 @Profile\src\Profile.jl                    60 macro expansion
+   700         0 REPL[9]                                    10 macro expansion
+   700         0 REPL[9]                                     2 #19
+   700         0 @Drop1\src\matrix_target_coefficient.jl   846 pseq_matrix_target_coefficient
+   700         0 @Drop1\src\matrix_target_coefficient.jl   868 pseq_matrix_target_coefficient(weights::Vector{Int64}, term::Vector{Int64}, ::Type{Int128}; with_stats::Bool, canonicalize::Bool, prune_support::Bool, algorithm::Symbol)
+Total snapshots: 1400. Utilization: 50% across all threads and tasks. Use the `groupby` kwarg to break down by thread and/or task.
