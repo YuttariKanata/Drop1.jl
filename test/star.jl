@@ -158,3 +158,19 @@ end
     @test stats.recursive_states > 0
     @test stats.trie_states > 0
 end
+
+
+@testset "Known star Drop1 expansion" begin
+    expected = Dict{Tuple,BigInt}(
+        (6,) => big(-2),
+        (3, 3) => big(3),
+        (2, 4) => big(-1),
+        (2, 2, 2) => big(1),
+    )
+    @test drop1_star((3, 1, 2)) == expected
+    @test drop1_star(
+        (3, 1, 2); coefficient_backend=:bigint,
+    ) == drop1_star(
+        (3, 1, 2); coefficient_backend=:int128,
+    )
+end
