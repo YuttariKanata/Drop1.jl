@@ -71,3 +71,50 @@
     filter!(pair -> !iszero(pair.second), expected)
     @test drop1_star_reference(index) == expected
 end
+
+
+@testset "Star input run-length DAG" begin
+    examples = (
+        (2,),
+        (3, 1, 2),
+        (1, 1, 2),
+        (2, 1, 1, 2),
+        (2, 2, 2, 2),
+        (1, 1, 1, 2),
+        (4, 1, 3, 1, 2),
+    )
+
+    for index in examples
+        dag = Drop1.pseq_star_run_dag(index)
+        actual = Drop1.pseq_star_run_dag_paths(dag)
+        expected = [
+            Tuple(Drop1.pseq_index_to_c(coarsened))
+            for coarsened in Drop1.pseq_star_coarsenings(index)
+        ]
+        sort!(actual)
+        sort!(expected)
+        @test actual == expected
+        @test length(actual) == 2^(length(index) - 1)
+        @test all(sum(path) == sum(index) for path in actual)
+        @test dag.edge_count == sum(length(node.edges) for node in dag.nodes)
+    end
+
+    for total in 3:9
+        candidates = Tuple[]
+        pseq_positive_compositions!(
+            candidates, Int[], total,
+            prefix -> prefix[end] >= 2,
+        )
+        for index in candidates
+            dag = Drop1.pseq_star_run_dag(index)
+            actual = Drop1.pseq_star_run_dag_paths(dag)
+            expected = [
+                Tuple(Drop1.pseq_index_to_c(coarsened))
+                for coarsened in Drop1.pseq_star_coarsenings(index)
+            ]
+            sort!(actual)
+            sort!(expected)
+            @test actual == expected
+        end
+    end
+end
