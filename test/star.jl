@@ -1,0 +1,73 @@
+@testset "Star coarsening transform" begin
+    @test Drop1.pseq_star_coarsenings((3, 1, 2)) ==
+          [(3, 1, 2), (3, 3), (4, 2), (6,)]
+    @test Drop1.pseq_star_coarsenings((big(3), big(1), big(2))) ==
+          [(big(3), big(1), big(2)), (big(3), big(3)),
+           (big(4), big(2)), (big(6),)]
+
+    @test_throws ArgumentError drop1_star_reference(())
+    @test_throws ArgumentError drop1_star_reference((2, 1))
+
+    # Signed output coarsening:
+    # D(2,2) = (4) - (2,2), hence D_star = 2*(4) - (2,2).
+    @test drop1_star_output_from_c((2, 2)) ==
+          Dict{Tuple,BigInt}(
+              (4,) => big(2),
+              (2, 2) => big(-1),
+          )
+
+    # D(2,3) = (5) - (2,3) - (3,2).
+    @test drop1_star_output_from_c((2, 3)) ==
+          Dict{Tuple,BigInt}(
+              (5,) => big(3),
+              (2, 3) => big(-1),
+              (3, 2) => big(-1),
+          )
+
+    @test drop1_star_output_from_c(
+        (2, 2); coefficient_backend=:bigint,
+    ) == drop1_star_output_from_c((2, 2); coefficient_backend=:int128)
+
+    minimized = drop1_star_output_from_c((2, 2, 2, 2))
+    unminimized = drop1_star_output_from_c(
+        (2, 2, 2, 2); minimize_trie=false,
+    )
+    @test minimized == unminimized
+
+    _, stats = drop1_star_output_from_c((2, 2); with_stats=true)
+    @test stats.states > 0
+    @test stats.transition_edges > 0
+    @test stats.trie_states > 0
+    @test stats.output_terms == 2
+
+    # Exhaustively compare the fused output transform with the slow signed
+    # coarsening transform of the ordinary Drop1 result on small c inputs.
+    for c in pseq_even_c_inputs(6)
+        ordinary = drop1_from_c(c)
+        expected = Dict{Tuple,BigInt}()
+        for (word, coefficient) in ordinary
+            for contracted in Drop1.pseq_star_coarsenings(word)
+                sign = isodd(length(word) - length(contracted)) ? -1 : 1
+                Drop1.pseq_accumulate_signed!(
+                    expected, contracted, coefficient, sign,
+                )
+            end
+        end
+        filter!(pair -> !iszero(pair.second), expected)
+        @test drop1_star_output_from_c(c) == expected
+    end
+
+    # The full reference performs the input star-sum as well. Cross-check it
+    # against the independently fused output-side implementation.
+    index = (3, 1, 2)
+    expected = Dict{Tuple,BigInt}()
+    for contracted_input in Drop1.pseq_star_coarsenings(index)
+        c = Drop1.pseq_index_to_c(contracted_input)
+        partial = drop1_star_output_from_c(c)
+        for (word, coefficient) in partial
+            Drop1.pseq_accumulate_borrowed!(expected, word, coefficient)
+        end
+    end
+    filter!(pair -> !iszero(pair.second), expected)
+    @test drop1_star_reference(index) == expected
+end
