@@ -297,6 +297,45 @@ end
     @test stats.linear_states == stats.exact_rank
     @test stats.linear_states == 5
     @test stats.linear_edges > 0
-    @test stats.determinized_states == 5
+    @test stats.basis_processed_states == stats.linear_states
     @test stats.output_terms == length(result)
+end
+
+
+@testset "Incremental exact star row-space basis" begin
+    layer = Drop1.PSeqStarLinearLayer(Int128)
+
+    v1 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 1, 2 => 2],
+    )
+    v2 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 3, 2 => 6],
+    )
+    v3 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[2 => 1],
+    )
+    v4 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 5, 2 => 12],
+    )
+    v5 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 2, 2 => 5],
+    )
+
+    c1, new1 = Drop1.pseq_star_linear_layer_insert!(layer, v1, 1)
+    c2, new2 = Drop1.pseq_star_linear_layer_insert!(layer, v2, 2)
+    c3, new3 = Drop1.pseq_star_linear_layer_insert!(layer, v3, 3)
+    c4, new4 = Drop1.pseq_star_linear_layer_insert!(layer, v4, 4)
+    c5, new5 = Drop1.pseq_star_linear_layer_insert!(layer, v5, 5)
+
+    @test new1
+    @test !new2
+    @test new3
+    @test !new4
+    @test !new5
+    @test c1 == [1 => 1//1]
+    @test c2 == [1 => 3//1]
+    @test c3 == [2 => 1//1]
+    @test c4 == [1 => 5//1, 2 => 2//1]
+    @test c5 == [1 => 2//1, 2 => 1//1]
+    @test length(layer.basis_keys) == 2
 end
