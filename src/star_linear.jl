@@ -1458,7 +1458,7 @@ function pseq_star_build_online_linear_automaton(
         while !isempty(workspace.heap)
             max_active_width = max(max_active_width, length(workspace.heap))
             source_slot = pseq_star_heap_pop!(
-                workspace.heap, csr.state_totals,
+                workspace.heap, nfa.state_totals,
             )
             coefficient = @inbounds workspace.values[source_slot]
             iszero(coefficient) && continue
