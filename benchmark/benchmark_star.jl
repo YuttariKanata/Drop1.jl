@@ -12,9 +12,9 @@ function benchmark_star_case(label, index; samples::Int=20)
     fused_trial = @benchmark drop1_star($index) samples=$samples evals=1
     reference_trial = @benchmark drop1_star_reference($index) samples=$samples evals=1
 
-    ordinary_time = median(ordinary_trial).time / 1.0e6
-    fused_time = median(fused_trial).time / 1.0e6
-    reference_time = median(reference_trial).time / 1.0e6
+    ordinary_time = minimum(ordinary_trial).time / 1.0e6
+    fused_time = minimum(fused_trial).time / 1.0e6
+    reference_time = minimum(reference_trial).time / 1.0e6
 
     println(
         rpad(label, 18),
@@ -43,9 +43,9 @@ function benchmark_star(; samples::Int=20)
         rpad("case", 18),
         lpad("depth", 7),
         lpad("terms", 10),
-        lpad("ordinary ms", 13),
-        lpad("star ms", 13),
-        lpad("reference ms", 14),
+        lpad("ordinary best", 13),
+        lpad("star best", 13),
+        lpad("ref best", 14),
         lpad("star/ordinary", 12),
     )
     println("-"^97)
