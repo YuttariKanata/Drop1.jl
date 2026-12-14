@@ -50,7 +50,8 @@ function benchmark_star(; samples::Int=20)
     )
     println("-"^97)
 
-    results = map(cases) do (label, index)
+    results = map(cases) do item
+        label, index = item
         benchmark_star_case(label, index; samples)
     end
     return results
