@@ -1069,21 +1069,6 @@ function pseq_star_linear_layer_insert!(
     return coordinates, true
 end
 
- inverse_new[i, rank + 1] = -coefficients[i] / schur
-        inverse_new[rank + 1, i] = -u_inverse[i] / schur
-    end
-    inverse_new[rank + 1, rank + 1] = inv(schur)
-
-    layer.inverse = inverse_new
-    push!(layer.pivot_columns, new_pivot)
-    push!(layer.basis_keys, key)
-    push!(layer.node_ids, node_id)
-
-    coordinates = Pair{Int,Q}[rank + 1 => one(Q)]
-    layer.coordinates[key] = coordinates
-    return coordinates, true
-end
-
 function pseq_star_build_online_linear_automaton(
     graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
     root_id::Int,
