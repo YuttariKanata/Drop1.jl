@@ -179,3 +179,32 @@ end
         (3, 1, 2); coefficient_backend=:int128,
     )
 end
+
+
+@testset "Star forward-space modular rank diagnostics" begin
+    p = Int64(1_000_000_007)
+    v1 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 1, 2 => 2],
+    )
+    v2 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 3, 2 => 6],
+    )
+    v3 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[2 => 1],
+    )
+    @test Drop1.pseq_star_sparse_mod_rank([v1, v2, v3], p) == 2
+    @test_throws ArgumentError Drop1.pseq_star_validate_primes((9,))
+
+    diagnostic = drop1_star_linear_diagnostics(
+        (3, 1, 2); primes=(1_000_000_007, 1_000_000_009),
+    )
+    @test diagnostic.rank_kind == :forward_reachable_space
+    @test diagnostic.determinized_states > 0
+    @test sum(layer.states for layer in diagnostic.layers) ==
+          diagnostic.determinized_states
+    @test all(
+        item.rank <= diagnostic.determinized_states
+        for item in diagnostic.total_rank_by_prime
+    )
+    @test all(item.rank > 0 for item in diagnostic.total_rank_by_prime)
+end
