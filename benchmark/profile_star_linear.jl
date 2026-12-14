@@ -16,6 +16,10 @@ function main()
     linear_result, linear_stats = drop1_star_linear(index; with_stats=true)
     ordinary_result == linear_result ||
         error("ordinary and linear outputs differ for m=$m")
+    output_terms = length(linear_result)
+    ordinary_result = nothing
+    linear_result = nothing
+    GC.gc()
 
     ordinary_trial = @benchmark drop1_star($index) samples=3 evals=1
     linear_trial = @benchmark drop1_star_linear($index) samples=3 evals=1
@@ -33,7 +37,7 @@ function main()
         println(io, "m = ", m)
         println(io, "index = ", index)
         println(io, "sample_rate = ", sample_rate)
-        println(io, "output_terms = ", length(linear_result))
+        println(io, "output_terms = ", output_terms)
         println(io, "ordinary_median_ns = ", ordinary_best.time)
         println(io, "ordinary_memory_bytes = ", ordinary_best.memory)
         println(io, "linear_median_ns = ", linear_best.time)
