@@ -208,3 +208,48 @@ end
     )
     @test all(item.rank > 0 for item in diagnostic.total_rank_by_prime)
 end
+
+
+@testset "Exact star forward-space rank certificate" begin
+    v1 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 1, 2 => 2],
+    )
+    v2 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 3, 2 => 6],
+    )
+    v3 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[2 => 1],
+    )
+    v4 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[3 => 1],
+    )
+
+    rows = [v1, v2, v3]
+    basis = Drop1.pseq_star_sparse_mod_basis(rows, Int64(1_000_000_007))
+    @test basis.rank == 2
+    check = Drop1.pseq_star_exact_span_check(
+        rows, basis.basis_indices, basis.pivot_columns,
+    )
+    @test check.verified
+    @test check.rank == 2
+
+    independent_rows = [v1, v3, v4]
+    independent_basis = Drop1.pseq_star_sparse_mod_basis(
+        independent_rows, Int64(1_000_000_007),
+    )
+    check = Drop1.pseq_star_exact_span_check(
+        independent_rows, [1, 2], [1, 2],
+    )
+    @test !check.verified
+    @test independent_basis.rank == 3
+
+    diagnostic = drop1_star_linear_diagnostics(
+        (3, 1, 2);
+        primes=(1_000_000_007, 1_000_000_009),
+        verify_exact=true,
+    )
+    @test diagnostic.exact_rank_verified
+    @test diagnostic.exact_rank_total !== nothing
+    @test all(layer.exact_span_verified for layer in diagnostic.layers)
+    @test all(layer.ambient_nfa_states > 0 for layer in diagnostic.layers)
+end

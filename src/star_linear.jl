@@ -85,7 +85,7 @@ This is a diagnostic lower bound for the rank over Q, not an exact Q-rank
 certificate: reduction modulo a prime can lower rank when a nonzero minor is
 divisible by that prime.
 """
-function pseq_star_sparse_mod_rank(
+function pseq_star_sparse_mod_basis(
     state_keys::Vector{PSeqWeightedStateKey{C}},
     prime::Int64,
 ) where {C<:Integer}
@@ -93,9 +93,10 @@ function pseq_star_sparse_mod_rank(
         throw(ArgumentError("modulus $prime is not prime"))
 
     basis = Dict{Int,Vector{Pair{Int,Int64}}}()
-    rank = 0
+    basis_indices = Int[]
+    pivot_columns = Int[]
 
-    for state_key in state_keys
+    for (row_index, state_key) in enumerate(state_keys)
         row = Pair{Int,Int64}[]
         sizehint!(row, length(state_key.entries))
         for entry in state_key.entries
@@ -115,7 +116,8 @@ function pseq_star_sparse_mod_rank(
                     row[i] = entry.first => mod(entry.second * inverse, prime)
                 end
                 basis[pivot] = copy(row)
-                rank += 1
+                push!(basis_indices, row_index)
+                push!(pivot_columns, pivot)
                 break
             end
 
@@ -127,13 +129,195 @@ function pseq_star_sparse_mod_rank(
         end
     end
 
-    return rank
+    order = sortperm(pivot_columns)
+    return (
+        rank=length(basis_indices),
+        basis_indices=basis_indices[order],
+        pivot_columns=pivot_columns[order],
+    )
+end
+
+function pseq_star_sparse_mod_rank(
+    state_keys::Vector{PSeqWeightedStateKey{C}},
+    prime::Int64,
+) where {C<:Integer}
+    return pseq_star_sparse_mod_basis(state_keys, prime).rank
+end
+
+@inline function pseq_star_project_sparse_row(
+    entries::Vector{Pair{Int,C}},
+    pivot_columns::Vector{Int},
+) where {C<:Integer}
+    result = Vector{BigInt}(undef, length(pivot_columns))
+    cursor = 1
+    entry_count = length(entries)
+
+    @inbounds for j in eachindex(pivot_columns)
+        column = pivot_columns[j]
+        while cursor <= entry_count && entries[cursor].first < column
+            cursor += 1
+        end
+        result[j] = cursor <= entry_count &&
+            entries[cursor].first == column ?
+            BigInt(entries[cursor].second) : BigInt(0)
+    end
+    return result
+end
+
+function pseq_star_rational_inverse(matrix::Matrix{BigInt})
+    n, m = size(matrix)
+    n == m || throw(DimensionMismatch("matrix must be square"))
+    Q = Rational{BigInt}
+    augmented = Matrix{Q}(undef, n, 2n)
+
+    @inbounds for i in 1:n
+        for j in 1:n
+            augmented[i, j] = matrix[i, j] // BigInt(1)
+            augmented[i, n + j] = i == j ? one(Q) : zero(Q)
+        end
+    end
+
+    for column in 1:n
+        pivot_row = column
+        while pivot_row <= n && iszero(augmented[pivot_row, column])
+            pivot_row += 1
+        end
+        pivot_row <= n ||
+            throw(ArgumentError("modular basis rows are not independent over Q"))
+
+        if pivot_row != column
+            for j in 1:(2n)
+                augmented[column, j], augmented[pivot_row, j] =
+                    augmented[pivot_row, j], augmented[column, j]
+            end
+        end
+
+        pivot = augmented[column, column]
+        for j in 1:(2n)
+            augmented[column, j] /= pivot
+        end
+
+        for i in 1:n
+            i == column && continue
+            factor = augmented[i, column]
+            iszero(factor) && continue
+            for j in 1:(2n)
+                augmented[i, j] -= factor * augmented[column, j]
+            end
+        end
+    end
+
+    return Matrix(@view augmented[:, (n + 1):(2n)])
+end
+
+"""
+    pseq_star_exact_span_check(rows, basis_indices, pivot_columns)
+
+Verify over Q, with exact rational arithmetic, that every integer row is in
+the span of the selected original basis rows. pivot_columns must be columns
+that make the selected basis-row submatrix nonsingular.
+
+A successful result proves that the supplied rows have exactly
+length(basis_indices)-dimensional Q-span.
+"""
+function pseq_star_exact_span_check(
+    rows::Vector{PSeqWeightedStateKey{C}},
+    basis_indices::Vector{Int},
+    pivot_columns::Vector{Int},
+) where {C<:Integer}
+    rank = length(basis_indices)
+    length(pivot_columns) == rank ||
+        throw(DimensionMismatch("basis and pivot-column counts differ"))
+    all(i -> 1 <= i <= length(rows), basis_indices) ||
+        throw(BoundsError(rows, basis_indices))
+
+    if rank == 0
+        for (i, row) in enumerate(rows)
+            isempty(row.entries) || return (
+                verified=false, rank=0, rows=length(rows),
+                counterexample=(row=i, column=first(row.entries).first),
+            )
+        end
+        return (verified=true, rank=0, rows=length(rows), counterexample=nothing)
+    end
+
+    basis_rows = [rows[i].entries for i in basis_indices]
+    basis_projection = [
+        pseq_star_project_sparse_row(row, pivot_columns)
+        for row in basis_rows
+    ]
+
+    # If x is the coordinate vector in the selected basis, then transpose(B) * x
+    # equals the candidate row restricted to pivot columns.
+    pivot_matrix = Matrix{BigInt}(undef, rank, rank)
+    @inbounds for equation in 1:rank
+        for basis_index in 1:rank
+            pivot_matrix[equation, basis_index] =
+                basis_projection[basis_index][equation]
+        end
+    end
+    inverse = pseq_star_rational_inverse(pivot_matrix)
+
+    Q = Rational{BigInt}
+    expected = Dict{Int,Q}()
+    for (row_index, row_key) in enumerate(rows)
+        rhs_integer = pseq_star_project_sparse_row(
+            row_key.entries, pivot_columns,
+        )
+        rhs = Q[value // BigInt(1) for value in rhs_integer]
+        coordinates = inverse * rhs
+
+        empty!(expected)
+        for i in 1:rank
+            coefficient = coordinates[i]
+            iszero(coefficient) && continue
+            for entry in basis_rows[i]
+                value = get(expected, entry.first, zero(Q)) +
+                    coefficient * (BigInt(entry.second) // BigInt(1))
+                if iszero(value)
+                    delete!(expected, entry.first)
+                else
+                    expected[entry.first] = value
+                end
+            end
+        end
+
+        if length(expected) != length(row_key.entries)
+            mismatch_columns = union(
+                collect(keys(expected)),
+                [entry.first for entry in row_key.entries],
+            )
+            sort!(mismatch_columns)
+            mismatch = isempty(mismatch_columns) ? 0 : first(mismatch_columns)
+            return (
+                verified=false, rank=rank, rows=length(rows),
+                counterexample=(row=row_index, column=mismatch),
+            )
+        end
+
+        for entry in row_key.entries
+            actual = BigInt(entry.second) // BigInt(1)
+            if get(expected, entry.first, zero(Q)) != actual
+                return (
+                    verified=false, rank=rank, rows=length(rows),
+                    counterexample=(row=row_index, column=entry.first),
+                )
+            end
+        end
+    end
+
+    return (
+        verified=true, rank=rank, rows=length(rows),
+        counterexample=nothing,
+    )
 end
 
 function pseq_star_forward_rank_summary(
     state_keys::Vector{PSeqWeightedStateKey{C}},
     state_totals::Vector{T},
     primes::Vector{Int64},
+    nfa_layer_state_counts::Dict{T,Int};
+    verify_exact::Bool=true,
 ) where {T<:Integer,C<:Integer}
     groups = Dict{T,Vector{PSeqWeightedStateKey{C}}}()
 
@@ -158,17 +342,40 @@ function pseq_star_forward_rank_summary(
         layer_ranks = Pair{Int64,Int}[]
         sizehint!(layer_ranks, length(primes))
 
-        for (i, prime) in enumerate(primes)
-            rank = pseq_star_sparse_mod_rank(rows, prime)
-            total_ranks[i] += rank
-            push!(layer_ranks, prime => rank)
+        best_basis = nothing
+        best_prime = first(primes)
+        best_rank = -1
+        for prime in primes
+            basis = pseq_star_sparse_mod_basis(rows, prime)
+            push!(layer_ranks, prime => basis.rank)
+            if basis.rank > best_rank
+                best_rank = basis.rank
+                best_prime = prime
+                best_basis = basis
+            end
         end
+
+        exact_check = verify_exact ?
+            pseq_star_exact_span_check(
+                rows, best_basis.basis_indices, best_basis.pivot_columns,
+            ) : nothing
+        verified_rank = verify_exact && exact_check.verified ? best_rank : nothing
 
         push!(layers, (
             total_weight=weight,
             states=length(rows),
+            ambient_nfa_states=get(nfa_layer_state_counts, weight, 0),
             rank_by_prime=Tuple(layer_ranks),
+            rank_lower_bound=best_rank,
+            basis_prime=best_prime,
+            exact_rank=verified_rank,
+            exact_span_verified=verify_exact ? exact_check.verified : nothing,
+            exact_counterexample=verify_exact ? exact_check.counterexample : nothing,
         ))
+
+        for (i, pair) in enumerate(layer_ranks)
+            total_ranks[i] += pair.second
+        end
     end
 
     state_count = length(state_keys)
@@ -180,17 +387,25 @@ function pseq_star_forward_rank_summary(
         )
         for i in eachindex(primes)
     ]
+    exact_verified = verify_exact &&
+        all(layer.exact_span_verified for layer in layers)
+    exact_rank_total = exact_verified ?
+        sum(layer.rank_lower_bound for layer in layers) : nothing
 
     return (
         layers=layers,
         total_rank_by_prime=total_rank_by_prime,
+        total_rank_lower_bound=sum(layer.rank_lower_bound for layer in layers),
+        exact_rank_verified=exact_verified,
+        exact_rank_total=exact_rank_total,
     )
 end
 
 function pseq_run_star_linear_diagnostics(
     index,
     ::Type{C},
-    primes::Vector{Int64},
+    primes::Vector{Int64};
+    verify_exact::Bool=true,
 ) where {C<:Integer}
     dag = pseq_star_run_dag(index)
     T = eltype(dag.prefix_weights)
@@ -216,8 +431,15 @@ function pseq_run_star_linear_diagnostics(
             state_totals_out=state_totals,
         )
 
+    nfa_layer_state_counts = Dict{T,Int}()
+    for weight in state_totals
+        nfa_layer_state_counts[weight] =
+            get(nfa_layer_state_counts, weight, 0) + 1
+    end
+
     summary = pseq_star_forward_rank_summary(
-        state_keys, state_totals, primes,
+        state_keys, state_totals, primes, nfa_layer_state_counts;
+        verify_exact,
     )
 
     return (
@@ -233,7 +455,11 @@ function pseq_run_star_linear_diagnostics(
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
         rank_kind=:forward_reachable_space,
         layers=summary.layers,
+        nfa_layer_state_counts=sort!(collect(nfa_layer_state_counts); by=first),
         total_rank_by_prime=summary.total_rank_by_prime,
+        total_rank_lower_bound=summary.total_rank_lower_bound,
+        exact_rank_verified=summary.exact_rank_verified,
+        exact_rank_total=summary.exact_rank_total,
         determinize_processed_states=determinize_stats.processed_states,
         max_active_width=determinize_stats.max_active_width,
     )
@@ -255,13 +481,18 @@ function drop1_star_linear_diagnostics(
     index;
     primes=(1_000_000_007, 1_000_000_009),
     coefficient_backend::Symbol=:auto,
+    verify_exact::Bool=true,
 )
     moduli = pseq_star_validate_primes(primes)
 
     if coefficient_backend === :bigint
-        return pseq_run_star_linear_diagnostics(index, BigInt, moduli)
+        return pseq_run_star_linear_diagnostics(
+            index, BigInt, moduli; verify_exact,
+        )
     elseif coefficient_backend === :int128
-        return pseq_run_star_linear_diagnostics(index, Int128, moduli)
+        return pseq_run_star_linear_diagnostics(
+            index, Int128, moduli; verify_exact,
+        )
     elseif coefficient_backend !== :auto
         throw(ArgumentError(
             "coefficient_backend must be :auto, :int128, or :bigint",
