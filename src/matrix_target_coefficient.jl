@@ -230,6 +230,35 @@ function pseq_target_pattern_groups(n::Int)
     return groups
 end
 
+@inline function pseq_matrix_canonical_state(c::Tuple)
+    n = length(c)
+    for i in 1:(n ÷ 2)
+        left = @inbounds c[i]
+        right = @inbounds c[n - i + 1]
+        left == right && continue
+        return left < right ? c : reverse(c)
+    end
+    return c
+end
+
+mutable struct PSeqMatrixTargetStats
+    recursive_calls::Int
+    memo_hits::Int
+    canonicalized_states::Int
+    patterns_considered::Int
+    allocation_nodes::Int
+    allocation_leaves::Int
+    support_pruned::Int
+    local_nonzeros::Int
+    child_candidates::Int
+    child_collisions::Int
+    cancelled_child_states::Int
+    recursive_edges::Int
+end
+
+PSeqMatrixTargetStats() =
+    PSeqMatrixTargetStats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
 mutable struct PSeqMatrixTargetContext{C<:Integer,T<:Integer}
     target::Vector{Int}
     pattern_cache::Dict{Int,Vector{Vector{PSeqTargetPattern}}}
@@ -237,13 +266,52 @@ mutable struct PSeqMatrixTargetContext{C<:Integer,T<:Integer}
     kernel::PSeqKernel{C}
     dp_left::Vector{C}
     dp_right::Vector{C}
+    canonicalize::Bool
+    prune_support::Bool
+    stats::PSeqMatrixTargetStats
 end
 
-PSeqMatrixTargetContext(::Type{C}, ::Type{T}) where {C<:Integer,T<:Integer} =
+PSeqMatrixTargetContext(
+    ::Type{C},
+    ::Type{T};
+    canonicalize::Bool=true,
+    prune_support::Bool=true,
+) where {C<:Integer,T<:Integer} =
     PSeqMatrixTargetContext{C,T}(
         Int[], Dict{Int,Vector{Vector{PSeqTargetPattern}}}(),
         Dict{Tuple,C}(), PSeqKernel(T,C), C[], C[],
+        canonicalize, prune_support, PSeqMatrixTargetStats(),
     )
+
+@inline function pseq_matrix_add_child_coefficient!(
+    ::Type{Int128},
+    contributions::Dict{Tuple,Int128},
+    child::Tuple,
+    value::Int128,
+)
+    previous = get(contributions, child, nothing)
+    if previous === nothing
+        contributions[child] = value
+        return false
+    end
+    contributions[child] = Base.Checked.checked_add(previous, value)
+    return true
+end
+
+@inline function pseq_matrix_add_child_coefficient!(
+    ::Type{BigInt},
+    contributions::Dict{Tuple,BigInt},
+    child::Tuple,
+    value::BigInt,
+)
+    previous = get(contributions, child, nothing)
+    if previous === nothing
+        contributions[child] = value
+        return false
+    end
+    InPlace.add!(previous, previous, value)
+    return true
+end
 
 @inline function pseq_matrix_vertex_weight(
     ctx::PSeqMatrixTargetContext{C},
@@ -464,13 +532,16 @@ function pseq_matrix_target_local_coefficient!(
 )::C where {C<:Integer}
     n = length(a)
 
-    # Corollary 4.6: every positive coordinate must have a neighbour in S
-    # with positive coordinate as well.
-    for i in 1:n
-        @inbounds a[i] == 0 && continue
-        has_left = i > 1 && (@inbounds a[i - 1] > 0)
-        has_right = i < n && (@inbounds a[i + 1] > 0)
-        (has_left || has_right) || return zero(C)
+    if !ctx.prune_support
+        # Corollary 4.6: every positive coordinate must have a neighbour in S
+        # with positive coordinate as well. The allocator normally enforces
+        # this incrementally; retain the direct check for the diagnostic path.
+        for i in 1:n
+            @inbounds a[i] == 0 && continue
+            has_left = i > 1 && (@inbounds a[i - 1] > 0)
+            has_right = i < n && (@inbounds a[i + 1] > 0)
+            (has_left || has_right) || return zero(C)
+        end
     end
 
     total = one(C)
@@ -490,47 +561,103 @@ end
 function pseq_matrix_target_allocate!(
     ctx::PSeqMatrixTargetContext{C},
     c::Tuple{Vararg{T}},
-    target_index::Int,
     pattern::PSeqTargetPattern,
     a::Vector{Int},
     position_index::Int,
     remaining_weight::Int,
-    total::C,
-) where {C<:Integer,T<:Integer}
-    positions = pattern.remaining_vertices
-    if position_index > length(positions)
-        remaining_weight == 0 || return total
+    remaining_capacity::Int,
+    positive_run::Int,
+    target_weight::Int,
+    contributions::Dict{Tuple,C},
+)::Nothing where {C<:Integer,T<:Integer}
+    stats = ctx.stats
+    stats.allocation_nodes += 1
+    remaining_weight <= remaining_capacity || return nothing
 
+    n = length(c)
+    if position_index > n
+        remaining_weight == 0 || return nothing
+        if ctx.prune_support && positive_run == 1
+            stats.support_pruned += 1
+            return nothing
+        end
+
+        stats.allocation_leaves += 1
         local_coefficient = pseq_matrix_target_local_coefficient!(
             ctx, pattern, a,
         )
-        iszero(local_coefficient) && return total
+        iszero(local_coefficient) && return nothing
+        stats.local_nonzeros += 1
 
+        positions = pattern.remaining_vertices
         child = Vector{T}(undef, length(positions))
         for (j, position) in enumerate(positions)
             @inbounds child[j] = c[position] - T(a[position])
         end
-        child_value = pseq_matrix_target_recursive!(
-            ctx, Tuple(child), target_index - 1,
+        child_state = Tuple(child)
+        if ctx.canonicalize
+            canonical = pseq_matrix_canonical_state(child_state)
+            if canonical != child_state
+                stats.canonicalized_states += 1
+                child_state = canonical
+            end
+        end
+
+        if pseq_matrix_add_child_coefficient!(
+            C, contributions, child_state, local_coefficient,
         )
-        iszero(child_value) && return total
-        return pseq_matrix_accumulate_product(
-            C, total, local_coefficient, child_value, 1,
-        )
+            stats.child_collisions += 1
+        end
+        stats.child_candidates += 1
+        return nothing
     end
 
-    position = @inbounds positions[position_index]
-    cap_value = min(c[position] - one(T), T(remaining_weight))
-    cap = Int(cap_value)
-    for value in 0:cap
+    position = position_index
+    if @inbounds pattern.in_a[position]
+        value = Int(@inbounds c[position])
+        value <= remaining_weight || return nothing
+        coordinate_capacity = value
+        next_weight = remaining_weight - value
+        next_capacity = remaining_capacity - coordinate_capacity
+        next_weight <= next_capacity || return nothing
+
         @inbounds a[position] = value
-        total = pseq_matrix_target_allocate!(
-            ctx, c, target_index, pattern, a,
-            position_index + 1, remaining_weight - value, total,
+        pseq_matrix_target_allocate!(
+            ctx, c, pattern, a, position + 1,
+            next_weight, next_capacity, min(positive_run + 1, 2),
+            target_weight, contributions,
         )
+    else
+        coordinate_capacity = Int(min(
+            @inbounds(c[position] - one(T)), convert(T, target_weight),
+        ))
+        next_capacity = remaining_capacity - coordinate_capacity
+        max_value = min(coordinate_capacity, remaining_weight)
+
+        for value in 0:max_value
+            if value == 0
+                if ctx.prune_support && positive_run == 1
+                    stats.support_pruned += 1
+                    continue
+                end
+                next_run = 0
+            else
+                next_run = min(positive_run + 1, 2)
+            end
+
+            next_weight = remaining_weight - value
+            next_weight <= next_capacity || continue
+            @inbounds a[position] = value
+            pseq_matrix_target_allocate!(
+                ctx, c, pattern, a, position + 1,
+                next_weight, next_capacity, next_run,
+                target_weight, contributions,
+            )
+        end
     end
+
     @inbounds a[position] = 0
-    return total
+    return nothing
 end
 
 function pseq_matrix_target_recursive!(
@@ -538,6 +665,17 @@ function pseq_matrix_target_recursive!(
     c::Tuple{Vararg{T}},
     target_index::Int,
 )::C where {C<:Integer,T<:Integer}
+    stats = ctx.stats
+    stats.recursive_calls += 1
+
+    if ctx.canonicalize
+        canonical = pseq_matrix_canonical_state(c)
+        if canonical != c
+            stats.canonicalized_states += 1
+            c = canonical
+        end
+    end
+
     if target_index == 0
         return isempty(c) ? one(C) : zero(C)
     elseif isempty(c)
@@ -545,7 +683,10 @@ function pseq_matrix_target_recursive!(
     end
 
     cached = get(ctx.coefficient_cache, c, nothing)
-    cached === nothing || return cached
+    if cached !== nothing
+        stats.memo_hits += 1
+        return cached
+    end
 
     n = length(c)
     target_weight = @inbounds ctx.target[target_index]
@@ -555,39 +696,62 @@ function pseq_matrix_target_recursive!(
 
     max_dominoes = min(n ÷ 2, target_weight ÷ 2)
     a = zeros(Int, n)
-    total = zero(C)
+    child_coefficients = Dict{Tuple,C}()
 
     for dominoes in 0:max_dominoes
         for pattern in @inbounds groups[dominoes + 1]
+            stats.patterns_considered += 1
             cost_a = 0
+            remaining_capacity = 0
             feasible = true
+
             for position in eachindex(pattern.in_a)
-                @inbounds pattern.in_a[position] || continue
-                value = @inbounds c[position]
-                if value > target_weight
-                    feasible = false
-                    break
-                end
-                cost_a += Int(value)
-                if cost_a > target_weight
-                    feasible = false
-                    break
+                if @inbounds pattern.in_a[position]
+                    value = @inbounds c[position]
+                    if value > target_weight
+                        feasible = false
+                        break
+                    end
+                    cost_a += Int(value)
+                    remaining_capacity += Int(value)
+                    if cost_a > target_weight
+                        feasible = false
+                        break
+                    end
+                else
+                    remaining_capacity += Int(min(
+                        @inbounds(c[position] - one(T)), convert(T, target_weight),
+                    ))
                 end
             end
             feasible || continue
 
-            for position in eachindex(pattern.in_a)
-                @inbounds pattern.in_a[position] || continue
-                a[position] = Int(c[position])
-            end
-            total = pseq_matrix_target_allocate!(
-                ctx, c, target_index, pattern, a,
-                1, target_weight - cost_a, total,
+            # The allocator consumes the fixed a_i=c_i entries in A itself.
+            remaining_weight = target_weight
+            remaining_weight <= remaining_capacity || continue
+            pseq_matrix_target_allocate!(
+                ctx, c, pattern, a, 1,
+                remaining_weight, remaining_capacity, 0,
+                target_weight, child_coefficients,
             )
-            for position in eachindex(pattern.in_a)
-                @inbounds pattern.in_a[position] && (a[position] = 0)
-            end
         end
+    end
+
+    total = zero(C)
+    for (child, local_coefficient) in child_coefficients
+        if iszero(local_coefficient)
+            stats.cancelled_child_states += 1
+            continue
+        end
+
+        stats.recursive_edges += 1
+        child_value = pseq_matrix_target_recursive!(
+            ctx, child, target_index - 1,
+        )
+        iszero(child_value) && continue
+        total = pseq_matrix_accumulate_product(
+            C, total, local_coefficient, child_value, 1,
+        )
     end
 
     ctx.coefficient_cache[c] = total
@@ -601,7 +765,10 @@ end
 function pseq_matrix_target_coefficient(
     weights::Vector{T},
     term::Vector{T},
-    ::Type{C},
+    ::Type{C};
+    with_stats::Bool=false,
+    canonicalize::Bool=true,
+    prune_support::Bool=true,
 ) where {T<:Integer,C<:Integer}
     isempty(term) && return zero(C)
     length(weights) <= 24 || return nothing
@@ -609,9 +776,31 @@ function pseq_matrix_target_coefficient(
 
     target = Int[Int(value) for value in term]
     max_target = maximum(target)
-    context = PSeqMatrixTargetContext(C, T)
+    context = PSeqMatrixTargetContext(
+        C, T; canonicalize, prune_support,
+    )
     context.target = target
     context.dp_left = zeros(C, max_target + 1)
     context.dp_right = zeros(C, max_target + 1)
-    return pseq_matrix_target_recursive!(context, Tuple(weights), length(target))
+    result = pseq_matrix_target_recursive!(
+        context, Tuple(weights), length(target),
+    )
+
+    with_stats || return result
+    stats = context.stats
+    return result, (
+        unique_states=length(context.coefficient_cache),
+        recursive_calls=stats.recursive_calls,
+        memo_hits=stats.memo_hits,
+        canonicalized_states=stats.canonicalized_states,
+        patterns_considered=stats.patterns_considered,
+        allocation_nodes=stats.allocation_nodes,
+        allocation_leaves=stats.allocation_leaves,
+        support_pruned=stats.support_pruned,
+        local_nonzeros=stats.local_nonzeros,
+        child_candidates=stats.child_candidates,
+        child_collisions=stats.child_collisions,
+        cancelled_child_states=stats.cancelled_child_states,
+        recursive_edges=stats.recursive_edges,
+    )
 end

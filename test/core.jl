@@ -179,6 +179,49 @@ end
     end
 end
 
+@testset "Matrix target state folding" begin
+    cases = (
+        ((1, 2, 2, 3), (2, 3, 3)),
+        ((1, 1, 2, 2), (2, 2, 2)),
+        ((1, 2, 2, 3, 1, 3), (2, 2, 3, 5)),
+    )
+
+    for (c, term) in cases
+        canonical_value, canonical_stats =
+            Drop1.pseq_matrix_target_coefficient(
+                collect(c), collect(term), Int128; with_stats=true,
+            )
+        raw_value, raw_stats =
+            Drop1.pseq_matrix_target_coefficient(
+                collect(c), collect(term), Int128;
+                with_stats=true, canonicalize=false,
+            )
+        unpruned_value, unpruned_stats =
+            Drop1.pseq_matrix_target_coefficient(
+                collect(c), collect(term), Int128;
+                with_stats=true, prune_support=false,
+            )
+
+        @test canonical_value == raw_value == unpruned_value
+        @test canonical_value == drop1_coefficient_from_c(c, term)
+        @test canonical_stats.unique_states <= raw_stats.unique_states
+        @test canonical_stats.recursive_edges <= raw_stats.recursive_edges
+        @test canonical_stats.child_candidates >= canonical_stats.child_collisions
+        @test canonical_stats.allocation_nodes <= unpruned_stats.allocation_nodes
+        @test raw_stats.unique_states > 0
+    end
+
+    c = (1, 2, 2, 3, 1, 3)
+    term = (2, 2, 3, 5)
+    @test drop1_coefficient_from_c(reverse(c), term) ==
+          drop1_coefficient_from_c(c, term)
+
+    all_twos_c = (1, 2, 3, 4)
+    all_twos_term = ntuple(_ -> 2, 5)
+    @test drop1_coefficient_from_c(reverse(all_twos_c), all_twos_term) ==
+          drop1_coefficient_from_c(all_twos_c, all_twos_term)
+end
+
 @testset "All-2 adjacent-pair coefficient recurrence" begin
     index = ntuple(i -> isodd(i) ? 1 : 3, 18)
     target = ntuple(_ -> 2, 18)

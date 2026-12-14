@@ -200,6 +200,7 @@ function pseq_target_coefficient_recursive(
     coefficient_cache::Dict{Tuple,C},
     predecessor_cache::Dict{Tuple,Dict{Tuple,Int}},
 ) where {T<:Integer,C<:Integer}
+    c = pseq_matrix_canonical_state(c)
     key = (c, term)
     cached = get(coefficient_cache, key, nothing)
     cached === nothing || return cached
@@ -344,6 +345,28 @@ end
 # Each entry c[i] is stored as c[i]-1, and a sentinel bit above the digits
 # records the current length. This works for arbitrary positive c entries
 # whenever the packed representation fits; otherwise the tuple backend is used.
+@inline function pseq_target_all_twos_canonical_packed(
+    state::UInt128,
+    width::Int,
+    digit_mask::UInt128,
+)
+    n = (127 - leading_zeros(state)) ÷ width
+    for i in 0:(n ÷ 2 - 1)
+        left = (state >> (width * i)) & digit_mask
+        right = (state >> (width * (n - i - 1))) & digit_mask
+        left == right && continue
+        left < right && return state
+
+        reversed = one(UInt128) << (width * n)
+        for j in 0:(n - 1)
+            digit = (state >> (width * j)) & digit_mask
+            reversed |= digit << (width * (n - j - 1))
+        end
+        return reversed
+    end
+    return state
+end
+
 @inline function pseq_target_all_twos_packed_recursive(
     state::UInt128,
     width::Int,
@@ -351,6 +374,9 @@ end
     ::Type{C},
     cache::Dict{UInt128,C},
 ) where {C<:Integer}
+    state = pseq_target_all_twos_canonical_packed(
+        state, width, digit_mask,
+    )
     cached = get(cache, state, nothing)
     cached === nothing || return cached
 
@@ -400,6 +426,7 @@ function pseq_target_all_twos_packed(
     ::Type{T},
     ::Type{C},
 ) where {T<:Integer,C<:Integer}
+    c = pseq_matrix_canonical_state(c)
     n = length(c)
     iseven(n) || error("all-2 recurrence received an odd-length c state")
 
@@ -426,6 +453,7 @@ function pseq_target_all_twos_recursive(
     ::Type{C},
     cache::Dict{Tuple,C},
 ) where {T<:Integer,C<:Integer}
+    c = pseq_matrix_canonical_state(c)
     cached = get(cache, c, nothing)
     cached === nothing || return cached
 
