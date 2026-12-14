@@ -18,6 +18,6 @@ include("self_test.jl")
 
 export drop1, drop1_from_c, show_drop1
 export drop1_coefficient, drop1_coefficient_from_c
-export drop1_star_reference, drop1_star_output_from_c, drop1_star, drop1_star_linear_diagnostics
+export drop1_star_reference, drop1_star_output_from_c, drop1_star, drop1_star_linear_diagnostics, drop1_star_linear
 
 end # module Drop1
