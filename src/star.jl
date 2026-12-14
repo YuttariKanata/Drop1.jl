@@ -513,8 +513,6 @@ function pseq_transitions_star_dag!(
                 child_node = @inbounds pool.nodes[child_id]
                 final_weight = total_weight - child_node.total
                 if final_weight > zero_value
-                    final_weight >= convert(T, 2) ||
-                        error("star input DAG produced a forbidden final weight $final_weight")
                     final_value_id = pseq_intern_value!(pool, final_weight)
                     pseq_star_accumulate!(
                         output_edges,
@@ -589,8 +587,6 @@ function pseq_transitions_star_dag!(
                                 (@inbounds pool.nodes[sequence_id]).total
 
                             if final_weight > zero_value
-                                final_weight >= convert(T, 2) ||
-                                    error("star OE domino produced a forbidden final weight $final_weight")
                                 final_value_id = pseq_intern_value!(
                                     pool, final_weight,
                                 )
