@@ -1160,6 +1160,8 @@ function pseq_weighted_determinize_star_spa(
     pool::PSeqPool{T},
     ::Type{C};
     virtual_root_total::Union{Nothing,T}=nothing,
+    state_keys_out=nothing,
+    state_totals_out=nothing,
 ) where {T<:Integer,C<:Integer}
     root_id < 1 && virtual_root_total === nothing &&
         throw(ArgumentError("virtual_root_total is required for a virtual root"))
@@ -1281,6 +1283,27 @@ function pseq_weighted_determinize_star_spa(
         trie_edges += length(branches)
         push!(trie_nodes, PSeqTrieNode{C}(terminal, branches))
         cursor += 1
+    end
+
+    if (state_keys_out === nothing) != (state_totals_out === nothing)
+        throw(ArgumentError(
+            "state_keys_out and state_totals_out must be provided together",
+        ))
+    end
+
+    if state_keys_out !== nothing
+        empty!(state_keys_out)
+        empty!(state_totals_out)
+        sizehint!(state_keys_out, length(state_keys))
+        sizehint!(state_totals_out, length(state_keys))
+
+        for state_key in state_keys
+            isempty(state_key.entries) &&
+                error("star determinization produced an empty state vector")
+            total = @inbounds csr.state_totals[first(state_key.entries).first]
+            push!(state_keys_out, state_key)
+            push!(state_totals_out, total)
+        end
     end
 
     return trie_nodes, 1, one(C), trie_edges, max_subset_width, (
