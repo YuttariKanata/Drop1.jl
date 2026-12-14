@@ -339,3 +339,73 @@ end
     @test c5 == [1 => 2//1, 2 => 1//1]
     @test length(layer.basis_keys) == 2
 end
+
+
+@testset "DAG-DP star linear materializer" begin
+    Q = Rational{BigInt}
+    pool = Drop1.PSeqPool{Int}()
+    label2 = Drop1.pseq_intern_value!(pool, 2)
+    label4 = Drop1.pseq_intern_value!(pool, 4)
+
+    # Two paths share the output word (2,), while a third-level path
+    # contributes (4,2). This also exercises common-denominator scaling:
+    # the second child has denominator 3 and the root branches have 1/2.
+    nodes = Drop1.PSeqStarLinearNode[
+        Drop1.PSeqStarLinearNode(
+            zero(Q),
+            Drop1.PSeqStarLinearBranch[
+                Drop1.PSeqStarLinearBranch(label2, 2, BigInt(1) // BigInt(2)),
+                Drop1.PSeqStarLinearBranch(label2, 3, BigInt(1) // BigInt(2)),
+            ],
+        ),
+        Drop1.PSeqStarLinearNode(one(Q), Drop1.PSeqStarLinearBranch[]),
+        Drop1.PSeqStarLinearNode(
+            Q(3),
+            Drop1.PSeqStarLinearBranch[
+                Drop1.PSeqStarLinearBranch(label4, 4, -BigInt(1) // BigInt(3)),
+            ],
+        ),
+        Drop1.PSeqStarLinearNode(Q(6), Drop1.PSeqStarLinearBranch[]),
+    ]
+    totals = [8, 6, 5, 3]
+    root_ids = [1]
+    root_weights = Q[one(Q)]
+
+    actual, stats = Drop1.pseq_star_materialize_linear_automaton(
+        pool, nodes, root_ids, root_weights, totals,
+    )
+    reference = Drop1.pseq_star_materialize_linear_automaton_paths(
+        pool, nodes, root_ids, root_weights,
+    )
+    expected = Dict{Tuple,BigInt}(
+        (2,) => big(2),
+        (4, 2) => big(-1),
+    )
+
+    @test actual == expected
+    @test actual == reference
+    @test stats.dp_nodes_processed == 4
+    @test stats.dp_term_updates > 0
+    @test stats.dp_word_ids > 0
+    @test stats.dp_peak_live_entries > 0
+
+    # Contributions to the same word may cancel exactly.
+    cancel_nodes = Drop1.PSeqStarLinearNode[
+        Drop1.PSeqStarLinearNode(
+            zero(Q),
+            Drop1.PSeqStarLinearBranch[
+                Drop1.PSeqStarLinearBranch(label2, 2, one(Q)),
+                Drop1.PSeqStarLinearBranch(label2, 3, -one(Q)),
+            ],
+        ),
+        Drop1.PSeqStarLinearNode(one(Q), Drop1.PSeqStarLinearBranch[]),
+        Drop1.PSeqStarLinearNode(one(Q), Drop1.PSeqStarLinearBranch[]),
+    ]
+    cancelled, _ = Drop1.pseq_star_materialize_linear_automaton(
+        pool, cancel_nodes, [1], root_weights, [4, 2, 2],
+    )
+    @test isempty(cancelled)
+    @test cancelled == Drop1.pseq_star_materialize_linear_automaton_paths(
+        pool, cancel_nodes, [1], root_weights,
+    )
+end

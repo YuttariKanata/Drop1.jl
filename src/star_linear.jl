@@ -807,7 +807,7 @@ function pseq_star_build_linear_automaton(
     )
 end
 
-function pseq_star_materialize_linear_automaton(
+function pseq_star_materialize_linear_automaton_paths(
     pool::PSeqPool{T},
     nodes::Vector{PSeqStarLinearNode},
     root_ids::Vector{Int},
@@ -1225,6 +1225,7 @@ function pseq_star_build_online_linear_automaton(
         nodes=linear_nodes,
         root_ids=Int[1],
         root_weights=Q[one(Q)],
+        node_totals=basis_totals,
         basis_states=length(basis_keys),
         basis_processed_states,
         closure_processed_states,
@@ -1262,8 +1263,9 @@ function pseq_run_star_linear(
         graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
         virtual_root_total=total_weight,
     )
-    result = pseq_star_materialize_linear_automaton(
+    result, materialize_stats = pseq_star_materialize_linear_automaton(
         pool, linear.nodes, linear.root_ids, linear.root_weights,
+        linear.node_totals,
     )
     with_stats || return result
 
@@ -1288,6 +1290,7 @@ function pseq_run_star_linear(
         csr_edges=linear.csr_edges,
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
         output_terms=length(result),
+        materializer=materialize_stats,
     )
     return result, stats
 end

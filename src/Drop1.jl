@@ -14,6 +14,7 @@ include("matrix_target_coefficient.jl")
 include("api.jl")
 include("star.jl")
 include("star_linear.jl")
+include("star_linear_materialize.jl")
 include("self_test.jl")
 
 export drop1, drop1_from_c, show_drop1
