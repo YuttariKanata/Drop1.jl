@@ -473,9 +473,12 @@ Measure the forward-space rank of the normalized state vectors discovered by
 the star weighted determinizer, separately in each total-weight layer.
 
 Ranks are computed over the requested prime fields. Each result is a lower
-bound on the exact rank over Q; agreement across several primes is evidence
-for, but not a proof of, the exact rank. This diagnostic does not construct
-the final output Dict and does not minimize the reverse trie.
+bound on the exact rank over Q. By default, exact rational reconstruction
+checks whether the selected modular basis spans every row; a successful
+check proves the exact Q-rank of each layer. This diagnostic does not
+construct the final output Dict and does not minimize the reverse trie.
+
+Set verify_exact=false to skip the exact rational checks.
 """
 function drop1_star_linear_diagnostics(
     index;
@@ -500,9 +503,13 @@ function drop1_star_linear_diagnostics(
     end
 
     try
-        return pseq_run_star_linear_diagnostics(index, Int128, moduli)
+        return pseq_run_star_linear_diagnostics(
+            index, Int128, moduli; verify_exact,
+        )
     catch err
         err isa OverflowError || rethrow()
-        return pseq_run_star_linear_diagnostics(index, BigInt, moduli)
+        return pseq_run_star_linear_diagnostics(
+            index, BigInt, moduli; verify_exact,
+        )
     end
 end

@@ -242,6 +242,7 @@ end
     )
     @test !check.verified
     @test independent_basis.rank == 3
+    @test check.counterexample !== nothing
 
     diagnostic = drop1_star_linear_diagnostics(
         (3, 1, 2);
