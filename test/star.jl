@@ -202,6 +202,13 @@ end
     @test diagnostic.determinized_states > 0
     @test sum(layer.states for layer in diagnostic.layers) ==
           diagnostic.determinized_states
+    @test sum(pair.second for pair in diagnostic.nfa_layer_state_counts) ==
+          diagnostic.nfa_states
+    nfa_counts = Dict(diagnostic.nfa_layer_state_counts)
+    @test all(
+        layer.ambient_nfa_states == get(nfa_counts, layer.total_weight, 0)
+        for layer in diagnostic.layers
+    )
     @test all(
         item.rank <= diagnostic.determinized_states
         for item in diagnostic.total_rank_by_prime
