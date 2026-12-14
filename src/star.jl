@@ -713,16 +713,6 @@ end
 
 const PSEQ_STAR_VIRTUAL_ROOT_ID = -1
 
-@inline function pseq_star_state_total(
-    pool::PSeqPool{T},
-    state_id::Int,
-    virtual_root_id::Int,
-    virtual_root_total::T,
-) where {T<:Integer}
-    state_id == virtual_root_id && return virtual_root_total
-    return (@inbounds pool.nodes[state_id]).total
-end
-
 function pseq_build_star_input_automaton(
     root_edges::Dict{PSeqEdgeKey,C},
     root_total::T,
