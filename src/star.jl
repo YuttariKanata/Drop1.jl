@@ -35,11 +35,11 @@ function pseq_star_coarsenings(values)
 end
 
 function pseq_star_accumulate!(
-    target::Dict{Int,C},
-    key::Int,
+    target::Dict{K,C},
+    key::K,
     value::C,
     sign::Int,
-) where {C<:Integer}
+) where {K,C<:Integer}
     iszero(value) && return nothing
     old = get(target, key, zero(C))
     target[key] = sign == 1 ?
@@ -49,12 +49,12 @@ function pseq_star_accumulate!(
 end
 
 function pseq_star_accumulate_product!(
-    target::Dict{Int,C},
-    key::Int,
+    target::Dict{K,C},
+    key::K,
     x::C,
     y::C,
     sign::Int,
-) where {C<:Integer}
+) where {K,C<:Integer}
     iszero(x) && return nothing
     iszero(y) && return nothing
     product = pseq_coeff_mul(C, x, y)
@@ -291,4 +291,177 @@ function drop1_star_reference(index; kwargs...)
 
     filter!(pair -> !iszero(pair.second), result)
     return result
+end
+
+
+# Input-side star coarsenings as a compact run-length DAG.
+#
+# The word attached to an admissible index is
+#   y*x^(k1-1)*y*x^(k2-1)*...*y*x^(kr-1).
+# Star coarsening replaces each separator y (except the first one) by y or x.
+# We retain x-blocks as weighted tokens, so even very large entries do not
+# create a character-by-character input string.
+
+const PSEQ_STAR_Y = UInt8(0x01)
+const PSEQ_STAR_X = UInt8(0x02)
+const PSEQ_STAR_OPTIONAL = UInt8(0x03)
+
+struct PSeqStarRunEdge{T<:Integer}
+    child_id::Int
+    weight::T
+end
+
+struct PSeqStarRunNode{T<:Integer}
+    previous_start::Int
+    start::Int
+    symbol::UInt8
+    edges::Vector{PSeqStarRunEdge{T}}
+end
+
+struct PSeqStarRunDAG{T<:Integer}
+    nodes::Vector{PSeqStarRunNode{T}}
+    root_id::Int
+    terminal_id::Int
+    prefix_weights::Vector{T}
+    order::Vector{Int}
+    edge_count::Int
+end
+
+@inline pseq_star_supports(mask::UInt8, symbol::UInt8) =
+    (mask & symbol) != 0
+
+@inline pseq_star_opposite(symbol::UInt8) =
+    symbol == PSEQ_STAR_Y ? PSEQ_STAR_X : PSEQ_STAR_Y
+
+function pseq_star_run_dag(index)
+    entries = pseq_collect_positive(index, "index")
+    entries[end] >= 2 ||
+        throw(ArgumentError("the last index entry must be at least 2"))
+
+    T = eltype(entries)
+    token_weights = T[one(T)]
+    token_masks = UInt8[PSEQ_STAR_Y]
+    sizehint!(token_weights, 2 * length(entries))
+    sizehint!(token_masks, 2 * length(entries))
+
+    for i in eachindex(entries)
+        x_length = entries[i] - one(T)
+        if x_length > 0
+            push!(token_weights, x_length)
+            push!(token_masks, PSEQ_STAR_X)
+        end
+        if i < length(entries)
+            push!(token_weights, one(T))
+            push!(token_masks, PSEQ_STAR_OPTIONAL)
+        end
+    end
+
+    token_count = length(token_weights)
+    prefix = Vector{T}(undef, token_count + 1)
+    prefix[1] = zero(T)
+    for i in 1:token_count
+        prefix[i+1] = pseq_add_total(
+            T, prefix[i], token_weights[i],
+        )
+    end
+
+    # A state key records the preceding run's start, this run's start,
+    # and this run's symbol. The previous start is needed by Drop1's gap term.
+    Key = NTuple{3,Int}
+    terminal_key = (0, token_count + 1, 0)
+    root_key = (0, 1, Int(PSEQ_STAR_Y))
+
+    state_ids = Dict{Key,Int}(
+        terminal_key => 1,
+        root_key => 2,
+    )
+    nodes = PSeqStarRunNode{T}[
+        PSeqStarRunNode{T}(0, token_count + 1, 0x00, PSeqStarRunEdge{T}[]),
+        PSeqStarRunNode{T}(0, 1, PSEQ_STAR_Y, PSeqStarRunEdge{T}[]),
+    ]
+
+    edge_count = 0
+    cursor = 2
+    while cursor <= length(nodes)
+        node = @inbounds nodes[cursor]
+        q = node.start
+        symbol = node.symbol
+        opposite = pseq_star_opposite(symbol)
+        can_extend = pseq_star_supports(token_masks[q], symbol)
+        outgoing = PSeqStarRunEdge{T}[]
+
+        # End the current run before token r, and start the opposite run at r.
+        for r in (q + 1):token_count
+            if can_extend && pseq_star_supports(token_masks[r], opposite)
+                key = (q, r, Int(opposite))
+                child_id = get(state_ids, key, 0)
+                if child_id == 0
+                    child_id = length(nodes) + 1
+                    state_ids[key] = child_id
+                    push!(nodes, PSeqStarRunNode{T}(
+                        q, r, opposite, PSeqStarRunEdge{T}[],
+                    ))
+                end
+                push!(outgoing, PSeqStarRunEdge{T}(
+                    child_id, prefix[r] - prefix[q],
+                ))
+            end
+            can_extend &= pseq_star_supports(token_masks[r], symbol)
+        end
+
+        # An admissible index ends in x, so only an x-run can terminate.
+        if symbol == PSEQ_STAR_X && can_extend
+            push!(outgoing, PSeqStarRunEdge{T}(
+                1, prefix[token_count + 1] - prefix[q],
+            ))
+        end
+
+        edge_count += length(outgoing)
+        nodes[cursor] = PSeqStarRunNode{T}(
+            node.previous_start, node.start, node.symbol, outgoing,
+        )
+        cursor += 1
+    end
+
+    order = sortperm(eachindex(nodes); by=id -> nodes[id].start)
+    all(
+        nodes[edge.child_id].start > nodes[id].start
+        for id in eachindex(nodes) for edge in nodes[id].edges
+    ) || error("star input run graph is not acyclic")
+
+    return PSeqStarRunDAG{T}(
+        nodes, 2, 1, prefix, order, edge_count,
+    )
+end
+
+function pseq_star_run_dag_paths(dag::PSeqStarRunDAG{T}) where {T}
+    paths = Tuple[]
+    prefix = T[]
+    stack = Tuple{Int,Int}[(dag.root_id, 1)]
+
+    while !isempty(stack)
+        node_id, next_edge = stack[end]
+        node = @inbounds dag.nodes[node_id]
+
+        if next_edge > length(node.edges)
+            pop!(stack)
+            if !isempty(stack)
+                resize!(prefix, length(stack) - 1)
+            end
+            continue
+        end
+
+        stack[end] = (node_id, next_edge + 1)
+        edge = @inbounds node.edges[next_edge]
+        push!(prefix, edge.weight)
+
+        if edge.child_id == dag.terminal_id
+            push!(paths, Tuple(prefix))
+            pop!(prefix)
+        else
+            push!(stack, (edge.child_id, 1))
+        end
+    end
+
+    return paths
 end
