@@ -155,10 +155,10 @@ end
             matrix_value = Drop1.pseq_matrix_target_coefficient(
                 collect(c), collect(term), Int128,
             )
-            recursive_matrix_value = Drop1.pseq_matrix_target_coefficient(
-                collect(c), collect(term), Int128; algorithm=:recursive,
+            forward_matrix_value = Drop1.pseq_matrix_target_coefficient(
+                collect(c), collect(term), Int128; algorithm=:forward,
             )
-            @test matrix_value == recursive_matrix_value == reference
+            @test matrix_value == forward_matrix_value == reference
             @test drop1_coefficient_from_c(c, term) == reference
         end
     end
@@ -173,15 +173,15 @@ end
         matrix_value = Drop1.pseq_matrix_target_coefficient(
             collect(c), collect(term), BigInt,
         )
-        recursive_matrix_value = Drop1.pseq_matrix_target_coefficient(
-            collect(c), collect(term), BigInt; algorithm=:recursive,
+        forward_matrix_value = Drop1.pseq_matrix_target_coefficient(
+            collect(c), collect(term), BigInt; algorithm=:forward,
         )
         reference = Drop1.pseq_target_coefficient_recursive(
             c, term, Int, BigInt,
             Dict{Tuple,BigInt}(),
             Dict{Tuple,Dict{Tuple,Int}}(),
         )
-        @test matrix_value == recursive_matrix_value == reference
+        @test matrix_value == forward_matrix_value == reference
     end
 end
 
@@ -207,21 +207,24 @@ end
                 collect(c), collect(term), Int128;
                 with_stats=true, prune_support=false,
             )
-        recursive_value, recursive_stats =
+        forward_value, forward_stats =
             Drop1.pseq_matrix_target_coefficient(
                 collect(c), collect(term), Int128;
-                with_stats=true, algorithm=:recursive,
+                with_stats=true, algorithm=:forward,
             )
 
-        @test canonical_value == raw_value == unpruned_value == recursive_value
-        @test canonical_stats.algorithm === :forward
-        @test canonical_stats.recursive_calls == 0
-        @test canonical_stats.memo_hits == 0
-        @test canonical_stats.frontier_states == canonical_stats.unique_states
-        @test canonical_stats.frontier_peak > 0
-        @test canonical_stats.frontier_cancelled_states >= 0
-        @test canonical_stats.frontier_collisions >= 0
-        @test canonical_stats.unique_states <= recursive_stats.unique_states
+        @test canonical_value == raw_value == unpruned_value == forward_value
+        @test canonical_stats.algorithm === :recursive
+        @test canonical_stats.recursive_calls > 0
+        @test canonical_stats.frontier_states == 0
+        @test canonical_stats.unique_states <= raw_stats.unique_states
+        @test forward_stats.algorithm === :forward
+        @test forward_stats.recursive_calls == 0
+        @test forward_stats.memo_hits == 0
+        @test forward_stats.frontier_states == forward_stats.unique_states
+        @test forward_stats.frontier_peak > 0
+        @test forward_stats.frontier_cancelled_states >= 0
+        @test forward_stats.frontier_collisions >= 0
         @test canonical_value == drop1_coefficient_from_c(c, term)
         @test canonical_stats.unique_states <= raw_stats.unique_states
         @test canonical_stats.recursive_edges <= raw_stats.recursive_edges

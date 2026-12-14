@@ -501,7 +501,9 @@ function pseq_target_coefficient(
         return pseq_target_all_twos_recursive(Tuple(weights), T, C, cache)
     end
 
-    matrix_result = pseq_matrix_target_coefficient(weights, term, C)
+    matrix_result = pseq_matrix_target_coefficient(
+        weights, term, C; algorithm=:recursive,
+    )
     matrix_result === nothing || return matrix_result
 
     coefficient_cache = Dict{Tuple,C}()

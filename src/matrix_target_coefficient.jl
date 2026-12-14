@@ -843,6 +843,7 @@ end
 # component k: E_1(c) is the highest-weight part, so only the leading x term
 # of p_{A,a}(x), of degree |a|-1, contributes.  Consequently |c| determines
 # target_index uniquely, and c alone is a sufficient memoization key.
+# The memoized recursion is the default; :forward remains available for comparison.
 function pseq_matrix_target_coefficient(
     weights::Vector{T},
     term::Vector{T},
@@ -850,7 +851,7 @@ function pseq_matrix_target_coefficient(
     with_stats::Bool=false,
     canonicalize::Bool=true,
     prune_support::Bool=true,
-    algorithm::Symbol=:forward,
+    algorithm::Symbol=:recursive,
 ) where {T<:Integer,C<:Integer}
     isempty(term) && return zero(C)
     length(weights) <= 24 || return nothing
