@@ -96,3 +96,25 @@ Pkg.instantiate()
 ```
 
 その後、同じ環境で `benchmark/benchmark_int128_mul.jl` や `benchmark/benchmark_reverse_trie_phases.jl` を実行してください。
+
+## 多重ダイアモンドゼータスター値（実験的）
+
+スター値の Drop1 展開は `drop1_star` で計算できます。
+
+```julia
+result = drop1_star((3, 1, 2))
+show_drop1(result)
+```
+
+`drop1_star` は、入力側の縮約を run-length DAG としてまとめ、通常版 Drop1 の再帰状態を共有します。出力側の符号付き縮約も weighted determinization の段階で処理します。
+
+正しさの検証用に、縮約を列挙する低速な参照実装もあります。
+
+```julia
+reference = drop1_star_reference((3, 1, 2))
+@assert result == reference
+```
+
+`drop1_star_reference` は小さな入力での検証用です。実験的な中間 API として、入力側のスター変換を行わず、出力側の符号付き縮約だけを適用する `drop1_star_output_from_c(c)` も用意しています。
+
+スター版は現在研究開発中です。通常版と同等の速度はまだ達成・保証されておらず、実装・API は今後変更される可能性があります。
