@@ -1,0 +1,59 @@
+using BenchmarkTools
+using Drop1
+using Printf
+
+function benchmark_star_case(label, index; samples::Int=20)
+    fused = drop1_star(index)
+    reference = drop1_star_reference(index)
+    fused == reference ||
+        error("fused/reference mismatch for $label: $index")
+
+    ordinary_trial = @benchmark drop1($index) samples=$samples evals=1
+    fused_trial = @benchmark drop1_star($index) samples=$samples evals=1
+    reference_trial = @benchmark drop1_star_reference($index) samples=$samples evals=1
+
+    ordinary_time = median(ordinary_trial).time / 1.0e6
+    fused_time = median(fused_trial).time / 1.0e6
+    reference_time = median(reference_trial).time / 1.0e6
+
+    println(
+        rpad(label, 18),
+        lpad(string(length(index)), 7),
+        lpad(string(length(fused)), 10),
+        lpad(@sprintf("%.3f", ordinary_time), 13),
+        lpad(@sprintf("%.3f", fused_time), 13),
+        lpad(@sprintf("%.3f", reference_time), 14),
+        lpad(@sprintf("%.2f", fused_time / ordinary_time), 12),
+    )
+    return (
+        ordinary=ordinary_trial,
+        fused=fused_trial,
+        reference=reference_trial,
+    )
+end
+
+function benchmark_star(; samples::Int=20)
+    cases = (
+        ("depth-3", (3, 1, 2)),
+        ("depth-5", (2, 1, 2, 1, 2)),
+        ("depth-7", (2, 1, 3, 1, 2, 1, 2)),
+    )
+
+    println(
+        rpad("case", 18),
+        lpad("depth", 7),
+        lpad("terms", 10),
+        lpad("ordinary ms", 13),
+        lpad("star ms", 13),
+        lpad("reference ms", 14),
+        lpad("star/ordinary", 12),
+    )
+    println("-"^97)
+
+    results = map(cases) do (label, index)
+        benchmark_star_case(label, index; samples)
+    end
+    return results
+end
+
+benchmark_star()
