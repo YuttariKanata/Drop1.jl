@@ -338,6 +338,25 @@ end
     @test c4 == [1 => 5//1, 2 => 2//1]
     @test c5 == [1 => 2//1, 2 => 1//1]
     @test length(layer.basis_keys) == 2
+
+    # A non-unit determinant exercises the common-denominator inverse update.
+    fractional_layer = Drop1.PSeqStarLinearLayer(Int128)
+    f1 = Drop1.pseq_weighted_state_key(Pair{Int,Int128}[1 => 2])
+    f2 = Drop1.pseq_weighted_state_key(
+        Pair{Int,Int128}[1 => 1, 2 => 1],
+    )
+    f3 = Drop1.pseq_weighted_state_key(Pair{Int,Int128}[2 => 1])
+    _, f1_new = Drop1.pseq_star_linear_layer_insert!(fractional_layer, f1, 1)
+    _, f2_new = Drop1.pseq_star_linear_layer_insert!(fractional_layer, f2, 2)
+    f3_coordinates, f3_new =
+        Drop1.pseq_star_linear_layer_insert!(fractional_layer, f3, 3)
+
+    @test f1_new
+    @test f2_new
+    @test !f3_new
+    @test f3_coordinates == [1 => -1//2, 2 => 1//1]
+    @test fractional_layer.inverse_denominator == 2
+    @test fractional_layer.inverse_numerator == BigInt[1 -1; 0 2]
 end
 
 

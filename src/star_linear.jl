@@ -894,7 +894,8 @@ end
 mutable struct PSeqStarLinearLayer{C<:Integer}
     basis_keys::Vector{PSeqWeightedStateKey{C}}
     pivot_columns::Vector{Int}
-    inverse::Matrix{Rational{BigInt}}
+    inverse_numerator::Matrix{BigInt}
+    inverse_denominator::BigInt
     coordinates::Dict{
         PSeqWeightedStateKey{C},
         Vector{Pair{Int,Rational{BigInt}}},
@@ -906,7 +907,8 @@ function PSeqStarLinearLayer(::Type{C}) where {C<:Integer}
     return PSeqStarLinearLayer{C}(
         PSeqWeightedStateKey{C}[],
         Int[],
-        Matrix{Rational{BigInt}}(undef, 0, 0),
+        Matrix{BigInt}(undef, 0, 0),
+        BigInt(1),
         Dict{
             PSeqWeightedStateKey{C},
             Vector{Pair{Int,Rational{BigInt}}},
@@ -915,7 +917,7 @@ function PSeqStarLinearLayer(::Type{C}) where {C<:Integer}
     )
 end
 
-@inline function pseq_star_sparse_entry_value(
+@inline function pseq_star_sparse_entry_bigint(
     entries::Vector{Pair{Int,C}},
     column::Int,
 ) where {C<:Integer}
@@ -929,10 +931,29 @@ end
         elseif current > column
             hi = mid - 1
         else
-            return BigInt((@inbounds entries[mid]).second) // BigInt(1)
+            return BigInt((@inbounds entries[mid]).second)
         end
     end
-    return zero(Rational{BigInt})
+    return BigInt(0)
+end
+
+function pseq_star_normalize_integer_inverse!(
+    numerator::Matrix{BigInt},
+    denominator::BigInt,
+)
+    common = abs(denominator)
+    for value in numerator
+        common = gcd(common, value)
+        isone(common) && return denominator
+    end
+
+    if common > 1
+        for i in eachindex(numerator)
+            numerator[i] ÷= common
+        end
+        denominator ÷= common
+    end
+    return denominator
 end
 
 function pseq_star_linear_layer_insert!(
@@ -950,10 +971,12 @@ function pseq_star_linear_layer_insert!(
 
     if rank == 0
         pivot = first(entries).first
-        value = BigInt(first(entries).second) // BigInt(1)
-        inverse = Matrix{Q}(undef, 1, 1)
-        inverse[1, 1] = inv(value)
-        layer.inverse = inverse
+        denominator = BigInt(first(entries).second)
+        iszero(denominator) && error("linear basis selected a zero pivot")
+        numerator = Matrix{BigInt}(undef, 1, 1)
+        numerator[1, 1] = 1
+        layer.inverse_numerator = numerator
+        layer.inverse_denominator = denominator
         push!(layer.pivot_columns, pivot)
         push!(layer.basis_keys, key)
         push!(layer.node_ids, node_id)
@@ -962,21 +985,25 @@ function pseq_star_linear_layer_insert!(
         return coordinates, true
     end
 
-    rhs = Q[
-        pseq_star_sparse_entry_value(entries, pivot)
-        for pivot in layer.pivot_columns
-    ]
-    coefficients = layer.inverse * rhs
-
-    # residual = candidate - sum(coefficients[i] * basis[i]).
-    residual = Dict{Int,Q}()
+    # Store A^-1 as M / d, where M and d are integers. Then
+    # coefficients = M * rhs / d, without constructing Rational{BigInt}.
+    inverse_numerator = layer.inverse_numerator
+    inverse_denominator = layer.inverse_denominator
+    rhs = Vector{BigInt}(undef, rank)
     for i in 1:rank
-        coefficient = coefficients[i]
+        rhs[i] = pseq_star_sparse_entry_bigint(entries, layer.pivot_columns[i])
+    end
+    coefficient_numerators = inverse_numerator * rhs
+
+    # residual = d * candidate - sum(z[i] * basis[i]), an integer row.
+    residual = Dict{Int,BigInt}()
+    for i in 1:rank
+        coefficient = coefficient_numerators[i]
         iszero(coefficient) && continue
         for entry in (@inbounds layer.basis_keys[i]).entries
             column = entry.first
-            value = get(residual, column, zero(Q)) -
-                coefficient * (BigInt(entry.second) // BigInt(1))
+            value = get(residual, column, BigInt(0)) -
+                coefficient * entry.second
             if iszero(value)
                 delete!(residual, column)
             else
@@ -986,8 +1013,8 @@ function pseq_star_linear_layer_insert!(
     end
     for entry in entries
         column = entry.first
-        value = get(residual, column, zero(Q)) +
-            (BigInt(entry.second) // BigInt(1))
+        value = get(residual, column, BigInt(0)) +
+            inverse_denominator * entry.second
         if iszero(value)
             delete!(residual, column)
         else
@@ -999,39 +1026,68 @@ function pseq_star_linear_layer_insert!(
         coordinates = Pair{Int,Q}[]
         sizehint!(coordinates, rank)
         for i in 1:rank
-            iszero(coefficients[i]) || push!(coordinates, i => coefficients[i])
+            numerator = coefficient_numerators[i]
+            iszero(numerator) ||
+                push!(coordinates, i => (numerator // inverse_denominator))
         end
         layer.coordinates[key] = coordinates
         return coordinates, false
     end
 
-    # Extend the pivot system by a column where the exact residual is nonzero.
+    # Extend the pivot system at a nonzero residual column.
     new_pivot = minimum(keys(residual))
-    schur = residual[new_pivot]
-    iszero(schur) && error("linear basis extension selected a zero pivot")
+    schur_numerator = residual[new_pivot]
 
-    # Block inverse for [A  v; u'  alpha], where v is the candidate
-    # on old pivots and u contains old basis rows at the new pivot.
-    u = Q[
-        pseq_star_sparse_entry_value(basis.entries, new_pivot)
-        for basis in layer.basis_keys
-    ]
-    u_inverse = Vector{Q}(undef, rank)
-    for j in 1:rank
-        value = zero(Q)
-        for i in 1:rank
-            value += u[i] * layer.inverse[i, j]
-        end
-        u_inverse[j] = value
+    # For A_new = [A rhs; u' alpha], det(A_new) is exactly
+    # residual[new_pivot]. The block inverse formula gives the new
+    # adjugate (inverse numerator) using integer arithmetic only.
+    u = Vector{BigInt}(undef, rank)
+    for i in 1:rank
+        u[i] = pseq_star_sparse_entry_bigint(
+            (@inbounds layer.basis_keys[i]).entries, new_pivot,
+        )
     end
 
-    inverse_new = Matrix{Q}(undef, rank + 1, rank + 1)
+    # w = u' * M.
+    w = Vector{BigInt}(undef, rank)
+    for j in 1:rank
+        value = BigInt(0)
+        for i in 1:rank
+            value += u[i] * inverse_numerator[i, j]
+        end
+        w[j] = value
+    end
+
+    inverse_new = Matrix{BigInt}(undef, rank + 1, rank + 1)
     for i in 1:rank
         for j in 1:rank
-            inverse_new[i, j] =
-                layer.inverse[i, j] + coefficients[i] * u_inverse[j] / schur
+            value = inverse_numerator[i, j] * schur_numerator +
+                coefficient_numerators[i] * w[j]
+            quotient, remainder = divrem(value, inverse_denominator)
+            iszero(remainder) ||
+                error("fraction-free inverse update was not exactly divisible")
+            inverse_new[i, j] = quotient
         end
-        inverse_new[i, rank + 1] = -coefficients[i] / schur
+        inverse_new[i, rank + 1] = -coefficient_numerators[i]
+        inverse_new[rank + 1, i] = -w[i]
+    end
+    inverse_new[rank + 1, rank + 1] = inverse_denominator
+
+    denominator_new = pseq_star_normalize_integer_inverse!(
+        inverse_new, schur_numerator,
+    )
+    layer.inverse_numerator = inverse_new
+    layer.inverse_denominator = denominator_new
+    push!(layer.pivot_columns, new_pivot)
+    push!(layer.basis_keys, key)
+    push!(layer.node_ids, node_id)
+
+    coordinates = Pair{Int,Q}[rank + 1 => one(Q)]
+    layer.coordinates[key] = coordinates
+    return coordinates, true
+end
+
+ inverse_new[i, rank + 1] = -coefficients[i] / schur
         inverse_new[rank + 1, i] = -u_inverse[i] / schur
     end
     inverse_new[rank + 1, rank + 1] = inv(schur)
