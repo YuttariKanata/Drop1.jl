@@ -887,11 +887,360 @@ function pseq_star_materialize_linear_automaton(
     return result
 end
 
+
+
+# Incremental exact row-space basis. Pivot columns are kept in insertion order;
+# the inverse is for A[j,i] = basis_i[pivot_j].
+mutable struct PSeqStarLinearLayer{C<:Integer}
+    basis_keys::Vector{PSeqWeightedStateKey{C}}
+    pivot_columns::Vector{Int}
+    inverse::Matrix{Rational{BigInt}}
+    coordinates::Dict{
+        PSeqWeightedStateKey{C},
+        Vector{Pair{Int,Rational{BigInt}}},
+    }
+    node_ids::Vector{Int}
+end
+
+function PSeqStarLinearLayer(::Type{C}) where {C<:Integer}
+    return PSeqStarLinearLayer{C}(
+        PSeqWeightedStateKey{C}[],
+        Int[],
+        Matrix{Rational{BigInt}}(undef, 0, 0),
+        Dict{
+            PSeqWeightedStateKey{C},
+            Vector{Pair{Int,Rational{BigInt}}},
+        }(),
+        Int[],
+    )
+end
+
+@inline function pseq_star_sparse_entry_value(
+    entries::Vector{Pair{Int,C}},
+    column::Int,
+) where {C<:Integer}
+    lo = 1
+    hi = length(entries)
+    while lo <= hi
+        mid = (lo + hi) >>> 1
+        current = @inbounds entries[mid].first
+        if current < column
+            lo = mid + 1
+        elseif current > column
+            hi = mid - 1
+        else
+            return BigInt((@inbounds entries[mid]).second) // BigInt(1)
+        end
+    end
+    return zero(Rational{BigInt})
+end
+
+function pseq_star_linear_layer_insert!(
+    layer::PSeqStarLinearLayer{C},
+    key::PSeqWeightedStateKey{C},
+    node_id::Int,
+) where {C<:Integer}
+    cached = get(layer.coordinates, key, nothing)
+    cached === nothing || return cached, false
+
+    entries = key.entries
+    isempty(entries) && error("cannot insert an empty weighted state")
+    Q = Rational{BigInt}
+    rank = length(layer.basis_keys)
+
+    if rank == 0
+        pivot = first(entries).first
+        value = BigInt(first(entries).second) // BigInt(1)
+        inverse = Matrix{Q}(undef, 1, 1)
+        inverse[1, 1] = inv(value)
+        layer.inverse = inverse
+        push!(layer.pivot_columns, pivot)
+        push!(layer.basis_keys, key)
+        push!(layer.node_ids, node_id)
+        coordinates = Pair{Int,Q}[1 => one(Q)]
+        layer.coordinates[key] = coordinates
+        return coordinates, true
+    end
+
+    rhs = Q[
+        pseq_star_sparse_entry_value(entries, pivot)
+        for pivot in layer.pivot_columns
+    ]
+    coefficients = layer.inverse * rhs
+
+    # residual = candidate - sum(coefficients[i] * basis[i]).
+    residual = Dict{Int,Q}()
+    for i in 1:rank
+        coefficient = coefficients[i]
+        iszero(coefficient) && continue
+        for entry in (@inbounds layer.basis_keys[i]).entries
+            column = entry.first
+            value = get(residual, column, zero(Q)) -
+                coefficient * (BigInt(entry.second) // BigInt(1))
+            if iszero(value)
+                delete!(residual, column)
+            else
+                residual[column] = value
+            end
+        end
+    end
+    for entry in entries
+        column = entry.first
+        value = get(residual, column, zero(Q)) +
+            (BigInt(entry.second) // BigInt(1))
+        if iszero(value)
+            delete!(residual, column)
+        else
+            residual[column] = value
+        end
+    end
+
+    if isempty(residual)
+        coordinates = Pair{Int,Q}[]
+        sizehint!(coordinates, rank)
+        for i in 1:rank
+            iszero(coefficients[i]) || push!(coordinates, i => coefficients[i])
+        end
+        layer.coordinates[key] = coordinates
+        return coordinates, false
+    end
+
+    # Extend the pivot system by a column where the exact residual is nonzero.
+    new_pivot = minimum(keys(residual))
+    schur = residual[new_pivot]
+    iszero(schur) && error("linear basis extension selected a zero pivot")
+
+    u = Q[
+        pseq_star_sparse_entry_value(basis.entries, new_pivot)
+        for basis in layer.basis_keys
+    ]
+    inverse_u = layer.inverse * u
+
+    # v' * A^(-1), where v is the candidate restricted to old pivots.
+    v_inverse = Vector{Q}(undef, rank)
+    for j in 1:rank
+        value = zero(Q)
+        for k in 1:rank
+            value += rhs[k] * layer.inverse[k, j]
+        end
+        v_inverse[j] = value
+    end
+
+    inverse_new = Matrix{Q}(undef, rank + 1, rank + 1)
+    for i in 1:rank
+        for j in 1:rank
+            inverse_new[i, j] =
+                layer.inverse[i, j] + inverse_u[i] * v_inverse[j] / schur
+        end
+        inverse_new[i, rank + 1] = -inverse_u[i] / schur
+        inverse_new[rank + 1, i] = -v_inverse[i] / schur
+    end
+    inverse_new[rank + 1, rank + 1] = inv(schur)
+
+    layer.inverse = inverse_new
+    push!(layer.pivot_columns, new_pivot)
+    push!(layer.basis_keys, key)
+    push!(layer.node_ids, node_id)
+
+    coordinates = Pair{Int,Q}[rank + 1 => one(Q)]
+    layer.coordinates[key] = coordinates
+    return coordinates, true
+end
+
+function pseq_star_build_online_linear_automaton(
+    graph::Dict{Int,Vector{PSeqAutomatonEdge{C}}},
+    root_id::Int,
+    pool::PSeqPool{T},
+    ::Type{C};
+    virtual_root_total::T,
+) where {T<:Integer,C<:Integer}
+    csr = pseq_build_star_csr(
+        graph, root_id, pool; virtual_root_total,
+    )
+    workspace = PSeqStarDeterminizeWorkspace(C, length(csr.state_ids))
+
+    Q = Rational{BigInt}
+    layers = Dict{T,PSeqStarLinearLayer{C}}()
+    basis_keys = PSeqWeightedStateKey{C}[]
+    basis_totals = T[]
+    linear_nodes = PSeqStarLinearNode[]
+    pending = Int[]
+
+    root_key = pseq_weighted_state_key(
+        Pair{Int,C}[csr.root_slot => one(C)],
+    )
+    root_layer = get!(layers, virtual_root_total) do
+        PSeqStarLinearLayer(C)
+    end
+    _, root_is_new = pseq_star_linear_layer_insert!(root_layer, root_key, 1)
+    root_is_new || error("failed to initialize the star linear basis")
+    push!(basis_keys, root_key)
+    push!(basis_totals, virtual_root_total)
+    push!(linear_nodes, PSeqStarLinearNode(zero(Q), PSeqStarLinearBranch[]))
+    pseq_star_heap_push!(pending, 1, basis_totals)
+
+    candidate_vectors = 0
+    dependent_candidates = 0
+    processed_states = 0
+    linear_edges = 0
+    max_active_width = 1
+    max_subset_width = 1
+
+    while !isempty(pending)
+        max_active_width = max(max_active_width, length(pending))
+        source_id = pseq_star_heap_pop!(pending, basis_totals)
+        state_key = @inbounds basis_keys[source_id]
+        source_weight = @inbounds basis_totals[source_id]
+        max_subset_width = max(max_subset_width, length(state_key.entries))
+
+        for entry in state_key.entries
+            (@inbounds csr.state_totals[entry.first]) == source_weight ||
+                error("star linear basis state mixes total-weight layers")
+        end
+
+        terminal = zero(C)
+        pseq_star_workspace_reset!(workspace)
+
+        # Form rhs = vA.
+        for entry in state_key.entries
+            source_slot = entry.first
+            source_coefficient = entry.second
+            source_slot == csr.terminal_slot && (terminal = source_coefficient)
+
+            first_edge = @inbounds csr.offsets[source_slot]
+            last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            @inbounds for edge_index in first_edge:last_edge
+                edge = csr.edges[edge_index]
+                pseq_star_workspace_accumulate_product!(
+                    workspace,
+                    edge.child_slot,
+                    source_coefficient,
+                    edge.coefficient,
+                    1,
+                    csr.state_totals,
+                )
+            end
+        end
+
+        # Solve h + hA = vA by topological substitution.
+        max_active_width = max(max_active_width, length(workspace.heap))
+        while !isempty(workspace.heap)
+            max_active_width = max(max_active_width, length(workspace.heap))
+            source_slot = pseq_star_heap_pop!(
+                workspace.heap, csr.state_totals,
+            )
+            coefficient = @inbounds workspace.values[source_slot]
+            iszero(coefficient) && continue
+            processed_states += 1
+
+            first_edge = @inbounds csr.offsets[source_slot]
+            last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            @inbounds for edge_index in first_edge:last_edge
+                edge = csr.edges[edge_index]
+                pseq_star_workspace_accumulate_product!(
+                    workspace,
+                    edge.child_slot,
+                    coefficient,
+                    edge.coefficient,
+                    -1,
+                    csr.state_totals,
+                )
+            end
+        end
+
+        groups = Dict{T,Vector{Pair{Int,C}}}()
+        for slot in workspace.touched
+            coefficient = @inbounds workspace.values[slot]
+            iszero(coefficient) && continue
+            target_weight = @inbounds csr.state_totals[slot]
+            label = source_weight - target_weight
+            label >= convert(T, 2) ||
+                error("star SPA closure produced a forbidden output label $label")
+            push!(get!(groups, label, Pair{Int,C}[]), slot => coefficient)
+        end
+
+        accumulated = Dict{Tuple{Int,Int},Q}()
+        labels = sort!(collect(keys(groups)))
+        for label in labels
+            scale, child_key = pseq_normalize_weighted_state(groups[label])
+            child_key === nothing && continue
+
+            target_weight = source_weight - label
+            target_layer = get!(layers, target_weight) do
+                PSeqStarLinearLayer(C)
+            end
+            candidate_vectors += 1
+            new_node_id = length(basis_keys) + 1
+            child_coordinates, is_new = pseq_star_linear_layer_insert!(
+                target_layer, child_key, new_node_id,
+            )
+
+            if is_new
+                push!(basis_keys, child_key)
+                push!(basis_totals, target_weight)
+                push!(linear_nodes, PSeqStarLinearNode(
+                    zero(Q), PSeqStarLinearBranch[],
+                ))
+                pseq_star_heap_push!(pending, new_node_id, basis_totals)
+            else
+                dependent_candidates += 1
+            end
+
+            label_id = pseq_intern_value!(pool, label)
+            branch_scale = BigInt(scale) // BigInt(1)
+            for coordinate in child_coordinates
+                target_id = @inbounds target_layer.node_ids[coordinate.first]
+                weight = branch_scale * coordinate.second
+                iszero(weight) && continue
+                key = (label_id, target_id)
+                accumulated[key] = get(accumulated, key, zero(Q)) + weight
+            end
+        end
+
+        branch_keys = sort!(collect(keys(accumulated)))
+        branches = PSeqStarLinearBranch[]
+        sizehint!(branches, length(branch_keys))
+        for key in branch_keys
+            weight = accumulated[key]
+            iszero(weight) && continue
+            push!(branches, PSeqStarLinearBranch(
+                key[1], key[2], weight,
+            ))
+        end
+        linear_edges += length(branches)
+        linear_nodes[source_id] = PSeqStarLinearNode(
+            BigInt(terminal) // BigInt(1),
+            branches,
+        )
+    end
+
+    layer_ranks = [
+        (total_weight=weight, rank=length(layer.basis_keys))
+        for (weight, layer) in layers
+    ]
+    sort!(layer_ranks; by=layer -> layer.total_weight)
+
+    return (
+        nodes=linear_nodes,
+        root_ids=Int[1],
+        root_weights=Q[one(Q)],
+        basis_states=length(basis_keys),
+        basis_processed_states=processed_states,
+        candidate_vectors,
+        dependent_candidates,
+        linear_edges,
+        max_active_width,
+        max_subset_width,
+        layer_ranks,
+        csr_states=length(csr.state_ids),
+        csr_edges=length(csr.edges),
+    )
+end
+
 function pseq_run_star_linear(
     index,
     ::Type{C};
     with_stats::Bool=false,
-    primes::Vector{Int64},
 ) where {C<:Integer}
     dag = pseq_star_run_dag(index)
     T = eltype(dag.prefix_weights)
@@ -907,18 +1256,9 @@ function pseq_run_star_linear(
             root_edges, total_weight, pool, kernel,
         )
 
-    state_keys = PSeqWeightedStateKey{C}[]
-    nfa_state_totals = T[]
-    trie_nodes, _, _, trie_edges, max_subset_width, determinize_stats =
-        pseq_weighted_determinize_star_spa(
-            graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
-            virtual_root_total=total_weight,
-            state_keys_out=state_keys,
-            nfa_state_totals_out=nfa_state_totals,
-        )
-
-    linear = pseq_star_build_linear_automaton(
-        pool, trie_nodes, state_keys, nfa_state_totals, primes,
+    linear = pseq_star_build_online_linear_automaton(
+        graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
+        virtual_root_total=total_weight,
     )
     result = pseq_star_materialize_linear_automaton(
         pool, linear.nodes, linear.root_ids, linear.root_weights,
@@ -931,46 +1271,40 @@ function pseq_run_star_linear(
         root_transition_edges=length(root_edges),
         nfa_states,
         nfa_edges,
-        determinized_states=length(state_keys),
-        determinized_edges=trie_edges,
-        max_subset_width,
-        linear_states=length(linear.nodes),
-        linear_edges=linear.edges,
-        exact_rank=sum(layer.rank for layer in linear.layer_ranks),
+        basis_states=linear.basis_states,
+        linear_states=linear.basis_states,
+        linear_edges=linear.linear_edges,
+        candidate_vectors=linear.candidate_vectors,
+        dependent_candidates=linear.dependent_candidates,
+        exact_rank=linear.basis_states,
         layers=linear.layer_ranks,
-        determinize_processed_states=determinize_stats.processed_states,
-        max_active_width=determinize_stats.max_active_width,
+        basis_processed_states=linear.basis_processed_states,
+        max_subset_width=linear.max_subset_width,
+        max_active_width=linear.max_active_width,
+        csr_states=linear.csr_states,
+        csr_edges=linear.csr_edges,
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
         output_terms=length(result),
     )
     return result, stats
 end
-
 """
     drop1_star_linear(index; with_stats=false, coefficient_backend=:auto,
                       primes=(1_000_000_007, 1_000_000_009))
 
-Compute the star Drop1 expansion through an exact rational linear weighted
-automaton. The full determinizer is currently used to discover the reachable
-space; its state vectors are then compressed to exact bases, one per
-total-weight layer. This is an experimental alternative to drop1_star.
+Compute the star Drop1 expansion using an exact rational linear weighted
+automaton. Only independent basis vectors are expanded; dependent vectors
+are represented by exact coordinates in the basis of their weight layer.
 """
 function drop1_star_linear(
     index;
     with_stats::Bool=false,
     coefficient_backend::Symbol=:auto,
-    primes=(1_000_000_007, 1_000_000_009),
 )
-    moduli = pseq_star_validate_primes(primes)
-
     if coefficient_backend === :bigint
-        return pseq_run_star_linear(
-            index, BigInt; with_stats, primes=moduli,
-        )
+        return pseq_run_star_linear(index, BigInt; with_stats)
     elseif coefficient_backend === :int128
-        return pseq_run_star_linear(
-            index, Int128; with_stats, primes=moduli,
-        )
+        return pseq_run_star_linear(index, Int128; with_stats)
     elseif coefficient_backend !== :auto
         throw(ArgumentError(
             "coefficient_backend must be :auto, :int128, or :bigint",
@@ -978,13 +1312,9 @@ function drop1_star_linear(
     end
 
     try
-        return pseq_run_star_linear(
-            index, Int128; with_stats, primes=moduli,
-        )
+        return pseq_run_star_linear(index, Int128; with_stats)
     catch err
         err isa OverflowError || rethrow()
-        return pseq_run_star_linear(
-            index, BigInt; with_stats, primes=moduli,
-        )
+        return pseq_run_star_linear(index, BigInt; with_stats)
     end
 end
