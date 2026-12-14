@@ -974,33 +974,37 @@ function pseq_star_linear_layer_insert!(
     for i in 1:rank
         rhs[i] = pseq_star_sparse_entry_bigint(entries, layer.pivot_columns[i])
     end
-    coefficient_numerators = inverse_numerator * rhs
+    coefficient_numerators = [BigInt(0) for _ in 1:rank]
+    for i in 1:rank
+        result = @inbounds coefficient_numerators[i]
+        for j in 1:rank
+            InPlace.addmul!(result, inverse_numerator[i, j], rhs[j])
+        end
+    end
 
     # residual = d * candidate - sum(z[i] * basis[i]), an integer row.
+    # Mutate each BigInt accumulator through GMP instead of allocating a
+    # product and a replacement sum for every sparse entry.
     residual = Dict{Int,BigInt}()
     for i in 1:rank
-        coefficient = coefficient_numerators[i]
+        coefficient = @inbounds coefficient_numerators[i]
         iszero(coefficient) && continue
         for entry in (@inbounds layer.basis_keys[i]).entries
             column = entry.first
-            value = get(residual, column, BigInt(0)) -
-                coefficient * entry.second
-            if iszero(value)
-                delete!(residual, column)
-            else
-                residual[column] = value
+            value = get!(residual, column) do
+                BigInt(0)
             end
+            InPlace.submul!(value, coefficient, entry.second)
+            iszero(value) && delete!(residual, column)
         end
     end
     for entry in entries
         column = entry.first
-        value = get(residual, column, BigInt(0)) +
-            inverse_denominator * entry.second
-        if iszero(value)
-            delete!(residual, column)
-        else
-            residual[column] = value
+        value = get!(residual, column) do
+            BigInt(0)
         end
+        InPlace.addmul!(value, inverse_denominator, entry.second)
+        iszero(value) && delete!(residual, column)
     end
 
     if isempty(residual)
@@ -1030,20 +1034,20 @@ function pseq_star_linear_layer_insert!(
     end
 
     # w = u' * M.
-    w = Vector{BigInt}(undef, rank)
+    w = [BigInt(0) for _ in 1:rank]
     for j in 1:rank
-        value = BigInt(0)
+        value = @inbounds w[j]
         for i in 1:rank
-            value += u[i] * inverse_numerator[i, j]
+            InPlace.addmul!(value, u[i], inverse_numerator[i, j])
         end
-        w[j] = value
     end
 
     inverse_new = Matrix{BigInt}(undef, rank + 1, rank + 1)
     for i in 1:rank
         for j in 1:rank
-            value = inverse_numerator[i, j] * schur_numerator +
-                coefficient_numerators[i] * w[j]
+            value = BigInt(0)
+            InPlace.mul!(value, inverse_numerator[i, j], schur_numerator)
+            InPlace.addmul!(value, coefficient_numerators[i], w[j])
             quotient, remainder = divrem(value, inverse_denominator)
             iszero(remainder) ||
                 error("fraction-free inverse update was not exactly divisible")
