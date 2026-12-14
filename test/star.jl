@@ -306,14 +306,38 @@ end
                 root_edges, total_weight, pool, kernel,
             )
 
+        lazy_nfa = Drop1.pseq_star_build_lazy_nfa(
+            root_edges, total_weight, pool, kernel,
+        )
+        cursor = 1
+        while cursor <= length(lazy_nfa.state_ids)
+            Drop1.pseq_star_lazy_edges!(lazy_nfa, cursor, pool)
+            cursor += 1
+        end
+
+        lazy_edge_map = Dict{Tuple{Int,Int},Int128}()
+        for source_slot in eachindex(lazy_nfa.state_ids)
+            source_id = lazy_nfa.state_ids[source_slot]
+            for edge in lazy_nfa.outgoing[source_slot]
+                key = (source_id, lazy_nfa.state_ids[edge.child_slot])
+                lazy_edge_map[key] =
+                    get(lazy_edge_map, key, Int128(0)) + edge.coefficient
+            end
+        end
+
         @test direct_states == graph_states == length(direct_csr.state_ids)
         @test direct_edges == graph_edges == length(direct_csr.edges)
         @test Set(direct_csr.state_ids) == Set(graph_csr.state_ids)
         @test csr_edge_map(direct_csr) == csr_edge_map(graph_csr)
+        @test lazy_nfa.terminal_slot > 0
+        @test length(lazy_nfa.state_ids) == graph_states
+        @test lazy_nfa.edges_generated == graph_edges
+        @test lazy_edge_map == csr_edge_map(graph_csr)
 
         graph_totals = Dict(zip(graph_csr.state_ids, graph_csr.state_totals))
         direct_totals = Dict(zip(direct_csr.state_ids, direct_csr.state_totals))
-        @test direct_totals == graph_totals
+        lazy_totals = Dict(zip(lazy_nfa.state_ids, lazy_nfa.state_totals))
+        @test direct_totals == graph_totals == lazy_totals
     end
 end
 
@@ -357,7 +381,11 @@ end
     @test stats.rhs_edge_visits > 0
     @test stats.closure_edge_visits > 0
     @test stats.phase_times_ns.total > 0
-    @test stats.phase_times_ns.input_csr > 0
+    @test stats.nfa_states_expanded > 0
+    @test stats.nfa_edges_generated >= stats.root_transition_edges
+    @test stats.nfa_peak_cached_edges > 0
+    @test stats.phase_times_ns.lazy_nfa_init > 0
+    @test stats.phase_times_ns.lazy_transitions > 0
     @test stats.phase_times_ns.linear_basis > 0
     @test stats.phase_times_ns.materialize > 0
 end

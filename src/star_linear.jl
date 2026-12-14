@@ -1179,14 +1179,205 @@ function pseq_build_star_input_csr(
     return csr, length(state_ids), transition_edges
 end
 
+
+mutable struct PSeqStarLazyNfa{T<:Integer,C<:Integer}
+    state_ids::Vector{Int}
+    state_totals::Vector{T}
+    state_slots::Dict{Int,Int}
+    outgoing::Vector{Union{Nothing,Vector{PSeqStarCsrEdge{C}}}}
+    root_slot::Int
+    terminal_slot::Int
+    transition_workspace::PSeqTransitionWorkspace{C}
+    kernel::PSeqKernel{C}
+    weights_buffer::Vector{T}
+    states_expanded::Int
+    edges_generated::Int
+    cached_edges::Int
+    peak_cached_edges::Int
+    released_edges::Int
+    transition_ns::UInt64
+end
+
+function pseq_star_lazy_add_state!(
+    nfa::PSeqStarLazyNfa{T,C},
+    state_id::Int,
+    state_total::T,
+) where {T<:Integer,C<:Integer}
+    slot = get(nfa.state_slots, state_id, 0)
+    slot != 0 && return slot
+
+    slot = length(nfa.state_ids) + 1
+    nfa.state_slots[state_id] = slot
+    push!(nfa.state_ids, state_id)
+    push!(nfa.state_totals, state_total)
+    push!(nfa.outgoing, nothing)
+    state_id == PSEQ_EMPTY_ID && (nfa.terminal_slot = slot)
+    return slot
+end
+
+function pseq_star_build_lazy_nfa(
+    root_edges::Dict{PSeqEdgeKey,C},
+    root_total::T,
+    pool::PSeqPool{T},
+    kernel::PSeqKernel{C},
+) where {T<:Integer,C<:Integer}
+    root_id = PSEQ_STAR_VIRTUAL_ROOT_ID
+    nfa = PSeqStarLazyNfa{T,C}(
+        Int[root_id],
+        T[root_total],
+        Dict{Int,Int}(root_id => 1),
+        Union{Nothing,Vector{PSeqStarCsrEdge{C}}}[nothing],
+        1,
+        0,
+        PSeqTransitionWorkspace(C),
+        kernel,
+        T[],
+        0,
+        0,
+        0,
+        0,
+        0,
+        UInt64(0),
+    )
+
+    root_outgoing = PSeqStarCsrEdge{C}[]
+    sizehint!(root_outgoing, length(root_edges))
+    for (edge_key, coefficient) in root_edges
+        iszero(coefficient) && continue
+        child_id = edge_key.child_id
+        child_total = (@inbounds pool.nodes[child_id]).total
+        child_total < root_total ||
+            error("star virtual-root transition did not decrease total weight")
+
+        final_weight = @inbounds pool.values[edge_key.final_value_id]
+        root_total - child_total == final_weight ||
+            error("star virtual-root label does not equal the total-weight drop")
+        final_weight >= convert(T, 2) ||
+            error("star virtual-root edge produced a forbidden label")
+
+        child_slot = pseq_star_lazy_add_state!(nfa, child_id, child_total)
+        push!(root_outgoing, PSeqStarCsrEdge{C}(child_slot, coefficient))
+    end
+
+    nfa.terminal_slot != 0 ||
+        error("star lazy NFA terminal state is missing")
+    nfa.outgoing[nfa.root_slot] = root_outgoing
+    nfa.states_expanded = 1
+    nfa.edges_generated = length(root_outgoing)
+    nfa.cached_edges = length(root_outgoing)
+    nfa.peak_cached_edges = nfa.cached_edges
+    return nfa
+end
+
+function pseq_star_workspace_ensure_capacity!(
+    workspace::PSeqStarDeterminizeWorkspace,
+    state_count::Int,
+)
+    old_capacity = length(workspace.values)
+    state_count <= old_capacity && return nothing
+
+    resize!(workspace.values, state_count)
+    resize!(workspace.stamps, state_count)
+    fill!(@view(workspace.stamps[(old_capacity + 1):state_count]), zero(UInt32))
+    return nothing
+end
+
+function pseq_star_lazy_edges!(
+    nfa::PSeqStarLazyNfa{T,C},
+    source_slot::Int,
+    pool::PSeqPool{T};
+    measure_phases::Bool=false,
+) where {T<:Integer,C<:Integer}
+    cached = @inbounds nfa.outgoing[source_slot]
+    cached === nothing || return cached
+
+    state_id = @inbounds nfa.state_ids[source_slot]
+    source_total = @inbounds nfa.state_totals[source_slot]
+    outgoing = PSeqStarCsrEdge{C}[]
+
+    if state_id != PSEQ_EMPTY_ID
+        state_node = @inbounds pool.nodes[state_id]
+        state_node.total == source_total ||
+            error("lazy star NFA state total disagrees with its sequence node")
+
+        pseq_state_weights!(nfa.weights_buffer, pool, state_id)
+        started_ns = measure_phases ? time_ns() : UInt64(0)
+        transitions = pseq_transitions!(
+            nfa.transition_workspace,
+            nfa.weights_buffer,
+            source_total,
+            pool,
+            nfa.kernel;
+            output=Val(:children),
+        )
+        if measure_phases
+            nfa.transition_ns += time_ns() - started_ns
+        end
+
+        sizehint!(outgoing, length(transitions))
+        for (child_id, coefficient) in transitions
+            iszero(coefficient) && continue
+            child_total = (@inbounds pool.nodes[child_id]).total
+            child_total < source_total ||
+                error("lazy star NFA transition did not decrease total weight")
+
+            label = source_total - child_total
+            label >= convert(T, 2) ||
+                error("lazy star NFA produced a forbidden output label")
+
+            child_slot = pseq_star_lazy_add_state!(
+                nfa, child_id, child_total,
+            )
+            push!(outgoing, PSeqStarCsrEdge{C}(child_slot, coefficient))
+        end
+    end
+
+    nfa.outgoing[source_slot] = outgoing
+    nfa.states_expanded += 1
+    nfa.edges_generated += length(outgoing)
+    nfa.cached_edges += length(outgoing)
+    nfa.peak_cached_edges = max(nfa.peak_cached_edges, nfa.cached_edges)
+    return outgoing
+end
+
+function pseq_star_lazy_release_above!(
+    nfa::PSeqStarLazyNfa,
+    weight::T,
+) where {T<:Integer}
+    released = 0
+    for slot in eachindex(nfa.outgoing)
+        (@inbounds nfa.state_totals[slot]) > weight || continue
+        outgoing = @inbounds nfa.outgoing[slot]
+        outgoing === nothing && continue
+        released += length(outgoing)
+        nfa.outgoing[slot] = nothing
+    end
+    nfa.cached_edges -= released
+    nfa.released_edges += released
+    return released
+end
+
+function pseq_star_lazy_release_all!(nfa::PSeqStarLazyNfa)
+    released = 0
+    for slot in eachindex(nfa.outgoing)
+        outgoing = @inbounds nfa.outgoing[slot]
+        outgoing === nothing && continue
+        released += length(outgoing)
+        nfa.outgoing[slot] = nothing
+    end
+    nfa.cached_edges -= released
+    nfa.released_edges += released
+    return released
+end
+
 function pseq_star_build_online_linear_automaton(
-    csr::PSeqStarCsr{T,C},
+    nfa::PSeqStarLazyNfa{T,C},
     pool::PSeqPool{T},
     ::Type{C};
     measure_phases::Bool=false,
 ) where {T<:Integer,C<:Integer}
     linear_started_ns = measure_phases ? time_ns() : UInt64(0)
-    workspace = PSeqStarDeterminizeWorkspace(C, length(csr.state_ids))
+    workspace = PSeqStarDeterminizeWorkspace(C, length(nfa.state_ids))
 
     Q = Rational{BigInt}
     layers = Dict{T,PSeqStarLinearLayer{C}}()
@@ -1196,9 +1387,9 @@ function pseq_star_build_online_linear_automaton(
     pending = Int[]
 
     root_key = pseq_weighted_state_key(
-        Pair{Int,C}[csr.root_slot => one(C)],
+        Pair{Int,C}[nfa.root_slot => one(C)],
     )
-    root_total = @inbounds csr.state_totals[csr.root_slot]
+    root_total = @inbounds nfa.state_totals[nfa.root_slot]
     root_layer = get!(layers, root_total) do
         PSeqStarLinearLayer(C)
     end
@@ -1228,7 +1419,7 @@ function pseq_star_build_online_linear_automaton(
         max_subset_width = max(max_subset_width, length(state_key.entries))
 
         for entry in state_key.entries
-            (@inbounds csr.state_totals[entry.first]) == source_weight ||
+            (@inbounds nfa.state_totals[entry.first]) == source_weight ||
                 error("star linear basis state mixes total-weight layers")
         end
 
@@ -1239,22 +1430,25 @@ function pseq_star_build_online_linear_automaton(
         for entry in state_key.entries
             source_slot = entry.first
             source_coefficient = entry.second
-            source_slot == csr.terminal_slot && (terminal = source_coefficient)
+            source_slot == nfa.terminal_slot && (terminal = source_coefficient)
 
-            first_edge = @inbounds csr.offsets[source_slot]
-            last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            outgoing = pseq_star_lazy_edges!(
+                nfa, source_slot, pool; measure_phases,
+            )
+            pseq_star_workspace_ensure_capacity!(
+                workspace, length(nfa.state_ids),
+            )
             if measure_phases
-                rhs_edge_visits += max(last_edge - first_edge + 1, 0)
+                rhs_edge_visits += length(outgoing)
             end
-            @inbounds for edge_index in first_edge:last_edge
-                edge = csr.edges[edge_index]
+            for edge in outgoing
                 pseq_star_workspace_accumulate_product!(
                     workspace,
                     edge.child_slot,
                     source_coefficient,
                     edge.coefficient,
                     1,
-                    csr.state_totals,
+                    nfa.state_totals,
                 )
             end
         end
@@ -1270,20 +1464,23 @@ function pseq_star_build_online_linear_automaton(
             iszero(coefficient) && continue
             closure_processed_states += 1
 
-            first_edge = @inbounds csr.offsets[source_slot]
-            last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            outgoing = pseq_star_lazy_edges!(
+                nfa, source_slot, pool; measure_phases,
+            )
+            pseq_star_workspace_ensure_capacity!(
+                workspace, length(nfa.state_ids),
+            )
             if measure_phases
-                closure_edge_visits += max(last_edge - first_edge + 1, 0)
+                closure_edge_visits += length(outgoing)
             end
-            @inbounds for edge_index in first_edge:last_edge
-                edge = csr.edges[edge_index]
+            for edge in outgoing
                 pseq_star_workspace_accumulate_product!(
                     workspace,
                     edge.child_slot,
                     coefficient,
                     edge.coefficient,
                     -1,
-                    csr.state_totals,
+                    nfa.state_totals,
                 )
             end
         end
@@ -1292,7 +1489,7 @@ function pseq_star_build_online_linear_automaton(
         for slot in workspace.touched
             coefficient = @inbounds workspace.values[slot]
             iszero(coefficient) && continue
-            target_weight = @inbounds csr.state_totals[slot]
+            target_weight = @inbounds nfa.state_totals[slot]
             label = source_weight - target_weight
             label >= convert(T, 2) ||
                 error("star SPA closure produced a forbidden output label $label")
@@ -1352,6 +1549,16 @@ function pseq_star_build_online_linear_automaton(
             BigInt(terminal) // BigInt(1),
             branches,
         )
+
+        # Future basis rows are processed in nonincreasing total weight.
+        # A source above the next basis weight cannot be reached again.
+        if isempty(pending)
+            pseq_star_lazy_release_all!(nfa)
+        else
+            next_weight = @inbounds basis_totals[pending[1]]
+            next_weight < source_weight &&
+                pseq_star_lazy_release_above!(nfa, next_weight)
+        end
     end
 
     layer_ranks = [
@@ -1374,8 +1581,13 @@ function pseq_star_build_online_linear_automaton(
         max_active_width,
         max_subset_width,
         layer_ranks,
-        csr_states=length(csr.state_ids),
-        csr_edges=length(csr.edges),
+        nfa_states_discovered=length(nfa.state_ids),
+        nfa_states_expanded=nfa.states_expanded,
+        nfa_edges_generated=nfa.edges_generated,
+        nfa_cached_edges=nfa.cached_edges,
+        nfa_peak_cached_edges=nfa.peak_cached_edges,
+        nfa_edges_released=nfa.released_edges,
+        lazy_transition_ns=nfa.transition_ns,
         linear_basis_ns=measure_phases ? time_ns() - linear_started_ns : UInt64(0),
         rhs_edge_visits,
         closure_edge_visits,
@@ -1403,14 +1615,13 @@ function pseq_run_star_linear(
     root_transitions_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
 
     stage_started_ns = with_stats ? time_ns() : UInt64(0)
-    csr, nfa_states, nfa_edges =
-        pseq_build_star_input_csr(
-            root_edges, total_weight, pool, kernel,
-        )
-    input_csr_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
+    nfa = pseq_star_build_lazy_nfa(
+        root_edges, total_weight, pool, kernel,
+    )
+    input_nfa_init_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
 
     linear = pseq_star_build_online_linear_automaton(
-        csr, pool, C;
+        nfa, pool, C;
         measure_phases=with_stats,
     )
 
@@ -1427,8 +1638,13 @@ function pseq_run_star_linear(
         input_dag_states=length(dag.nodes),
         input_dag_edges=dag.edge_count,
         root_transition_edges=length(root_edges),
-        nfa_states,
-        nfa_edges,
+        nfa_states=linear.nfa_states_discovered,
+        nfa_states_expanded=linear.nfa_states_expanded,
+        nfa_edges=linear.nfa_edges_generated,
+        nfa_edges_generated=linear.nfa_edges_generated,
+        nfa_cached_edges=linear.nfa_cached_edges,
+        nfa_peak_cached_edges=linear.nfa_peak_cached_edges,
+        nfa_edges_released=linear.nfa_edges_released,
         basis_states=linear.basis_states,
         linear_states=linear.basis_states,
         linear_edges=linear.linear_edges,
@@ -1450,8 +1666,9 @@ function pseq_run_star_linear(
         phase_times_ns=(
             input_dag=input_dag_ns,
             root_transitions=root_transitions_ns,
-            input_csr=input_csr_ns,
-            linear_basis=linear.linear_basis_ns,
+            lazy_nfa_init=input_nfa_init_ns,
+            lazy_transitions=linear.lazy_transition_ns,
+            linear_basis=linear.linear_basis_ns - linear.lazy_transition_ns,
             materialize=materialize_ns,
             total=total_ns,
         ),

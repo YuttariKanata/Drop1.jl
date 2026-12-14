@@ -11,13 +11,77 @@ PSeqTransitionLayer(::Type{C}) where {C<:Integer} =
 mutable struct PSeqTransitionWorkspace{C<:Integer}
     layers::Vector{PSeqTransitionLayer{C}}
     edges::Dict{PSeqEdgeKey,C}
+    child_edges::Dict{Int,C}
 end
 
 PSeqTransitionWorkspace(::Type{C}) where {C<:Integer} =
     PSeqTransitionWorkspace(
         [PSeqTransitionLayer(C) for _ in 1:4],
         Dict{PSeqEdgeKey,C}(),
+        Dict{Int,C}(),
     )
+
+@inline pseq_transition_output_edges(
+    workspace::PSeqTransitionWorkspace, ::Val{:labeled},
+) = workspace.edges
+
+@inline pseq_transition_output_edges(
+    workspace::PSeqTransitionWorkspace, ::Val{:children},
+) = workspace.child_edges
+
+@inline function pseq_transition_emit_borrowed!(
+    workspace::PSeqTransitionWorkspace,
+    child_id::Int,
+    final_weight::T,
+    pool::PSeqPool{T},
+    coefficient::C,
+    ::Val{:labeled},
+) where {T<:Integer,C<:Integer}
+    final_value_id = pseq_intern_value!(pool, final_weight)
+    pseq_accumulate_borrowed!(
+        workspace.edges, PSeqEdgeKey(child_id, final_value_id), coefficient,
+    )
+    return nothing
+end
+
+@inline function pseq_transition_emit_borrowed!(
+    workspace::PSeqTransitionWorkspace,
+    child_id::Int,
+    final_weight::T,
+    pool::PSeqPool{T},
+    coefficient::C,
+    ::Val{:children},
+) where {T<:Integer,C<:Integer}
+    pseq_accumulate_borrowed!(workspace.child_edges, child_id, coefficient)
+    return nothing
+end
+
+@inline function pseq_transition_emit_owned!(
+    workspace::PSeqTransitionWorkspace,
+    child_id::Int,
+    final_weight::T,
+    pool::PSeqPool{T},
+    coefficient::C,
+    ::Val{:labeled},
+) where {T<:Integer,C<:Integer}
+    final_value_id = pseq_intern_value!(pool, final_weight)
+    pseq_accumulate_owned!(
+        workspace.edges, PSeqEdgeKey(child_id, final_value_id), coefficient,
+    )
+    return nothing
+end
+
+@inline function pseq_transition_emit_owned!(
+    workspace::PSeqTransitionWorkspace,
+    child_id::Int,
+    final_weight::T,
+    pool::PSeqPool{T},
+    coefficient::C,
+    ::Val{:children},
+) where {T<:Integer,C<:Integer}
+    pseq_accumulate_owned!(workspace.child_edges, child_id, coefficient)
+    return nothing
+end
 
 @inline function pseq_transition_slot(sequence_id::Int, boundary_bit::UInt8)
     Base.Checked.checked_add(
@@ -201,7 +265,8 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                            pool::PSeqPool{T},
                            kernel::PSeqKernel{C};
                            filter_zeros::Bool=true,
-                           target_final_weight::Union{Nothing,T}=nothing) where {T<:Integer,C<:Integer}
+                           target_final_weight::Union{Nothing,T}=nothing,
+                           output::Val=Val(:labeled)) where {T<:Integer,C<:Integer}
     position_count = length(weights)
     layers = workspace.layers
     foreach(pseq_transition_layer_reset!, layers)
@@ -209,7 +274,7 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
         layers[1], PSEQ_EMPTY_ID, 0x00, one(C),
     )
 
-    edges = workspace.edges
+    edges = pseq_transition_output_edges(workspace, output)
     empty!(edges)
     one_value = one(T)
     zero_value = zero(T)
@@ -232,9 +297,9 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                 final_weight = total_weight - child_node.total
                 if (child_node.depth < position_count || final_weight > zero_value) &&
                    (target_final_weight === nothing || final_weight == target_final_weight)
-                    final_value_id = pseq_intern_value!(pool, final_weight)
-                    edge_key = PSeqEdgeKey(child_id, final_value_id)
-                    pseq_accumulate_borrowed!(edges, edge_key, coefficient)
+                    pseq_transition_emit_borrowed!(
+                        workspace, child_id, final_weight, pool, coefficient, output,
+                    )
                 end
             end
             break
@@ -313,9 +378,10 @@ function pseq_transitions!(workspace::PSeqTransitionWorkspace{C},
                         final_weight = total_weight - (@inbounds pool.nodes[child_id]).total
                         if target_final_weight === nothing ||
                            final_weight == target_final_weight
-                            final_value_id = pseq_intern_value!(pool, final_weight)
-                            edge_key = PSeqEdgeKey(child_id, final_value_id)
-                            pseq_accumulate_owned!(edges, edge_key, odd_domino_coefficient)
+                            pseq_transition_emit_owned!(
+                                workspace, child_id, final_weight, pool,
+                                odd_domino_coefficient, output,
+                            )
                         end
                     end
                 end
