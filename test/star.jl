@@ -299,6 +299,13 @@ end
     @test stats.linear_edges > 0
     @test stats.basis_processed_states == stats.linear_states
     @test stats.output_terms == length(result)
+    @test stats.rhs_edge_visits > 0
+    @test stats.closure_edge_visits > 0
+    @test stats.phase_times_ns.total > 0
+    @test stats.phase_times_ns.input_automaton > 0
+    @test stats.phase_times_ns.csr_build > 0
+    @test stats.phase_times_ns.linear_basis > 0
+    @test stats.phase_times_ns.materialize > 0
 end
 
 

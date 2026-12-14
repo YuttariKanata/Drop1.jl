@@ -1079,10 +1079,14 @@ function pseq_star_build_online_linear_automaton(
     pool::PSeqPool{T},
     ::Type{C};
     virtual_root_total::T,
+    measure_phases::Bool=false,
 ) where {T<:Integer,C<:Integer}
+    csr_started_ns = measure_phases ? time_ns() : UInt64(0)
     csr = pseq_build_star_csr(
         graph, root_id, pool; virtual_root_total,
     )
+    csr_build_ns = measure_phases ? time_ns() - csr_started_ns : UInt64(0)
+    linear_started_ns = measure_phases ? time_ns() : UInt64(0)
     workspace = PSeqStarDeterminizeWorkspace(C, length(csr.state_ids))
 
     Q = Rational{BigInt}
@@ -1112,6 +1116,8 @@ function pseq_star_build_online_linear_automaton(
     linear_edges = 0
     max_active_width = 1
     max_subset_width = 1
+    rhs_edge_visits = 0
+    closure_edge_visits = 0
 
     while !isempty(pending)
         max_active_width = max(max_active_width, length(pending))
@@ -1137,6 +1143,9 @@ function pseq_star_build_online_linear_automaton(
 
             first_edge = @inbounds csr.offsets[source_slot]
             last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            if measure_phases
+                rhs_edge_visits += max(last_edge - first_edge + 1, 0)
+            end
             @inbounds for edge_index in first_edge:last_edge
                 edge = csr.edges[edge_index]
                 pseq_star_workspace_accumulate_product!(
@@ -1163,6 +1172,9 @@ function pseq_star_build_online_linear_automaton(
 
             first_edge = @inbounds csr.offsets[source_slot]
             last_edge = @inbounds csr.offsets[source_slot + 1] - 1
+            if measure_phases
+                closure_edge_visits += max(last_edge - first_edge + 1, 0)
+            end
             @inbounds for edge_index in first_edge:last_edge
                 edge = csr.edges[edge_index]
                 pseq_star_workspace_accumulate_product!(
@@ -1264,6 +1276,10 @@ function pseq_star_build_online_linear_automaton(
         layer_ranks,
         csr_states=length(csr.state_ids),
         csr_edges=length(csr.edges),
+        csr_build_ns,
+        linear_basis_ns=measure_phases ? time_ns() - linear_started_ns : UInt64(0),
+        rhs_edge_visits,
+        closure_edge_visits,
     )
 end
 
@@ -1272,7 +1288,10 @@ function pseq_run_star_linear(
     ::Type{C};
     with_stats::Bool=false,
 ) where {C<:Integer}
+    total_started_ns = with_stats ? time_ns() : UInt64(0)
+    stage_started_ns = with_stats ? time_ns() : UInt64(0)
     dag = pseq_star_run_dag(index)
+    input_dag_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
     T = eltype(dag.prefix_weights)
     total_weight = dag.prefix_weights[end]
     pool = PSeqPool{T}(;
@@ -1280,20 +1299,30 @@ function pseq_run_star_linear(
     )
     kernel = PSeqKernel(T, C)
 
+    stage_started_ns = with_stats ? time_ns() : UInt64(0)
     root_edges = pseq_transitions_star_dag!(dag, pool, kernel)
+    root_transitions_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
+
+    stage_started_ns = with_stats ? time_ns() : UInt64(0)
     graph, nfa_states, nfa_edges =
         pseq_build_star_input_automaton(
             root_edges, total_weight, pool, kernel,
         )
+    input_automaton_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
 
     linear = pseq_star_build_online_linear_automaton(
         graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
         virtual_root_total=total_weight,
+        measure_phases=with_stats,
     )
+
+    stage_started_ns = with_stats ? time_ns() : UInt64(0)
     result, materialize_stats = pseq_star_materialize_linear_automaton(
         pool, linear.nodes, linear.root_ids, linear.root_weights,
         linear.node_totals,
     )
+    materialize_ns = with_stats ? time_ns() - stage_started_ns : UInt64(0)
+    total_ns = with_stats ? time_ns() - total_started_ns : UInt64(0)
     with_stats || return result
 
     stats = (
@@ -1318,6 +1347,17 @@ function pseq_run_star_linear(
         coefficient_backend=(C === Int128 ? :int128 : :bigint),
         output_terms=length(result),
         materializer=materialize_stats,
+        rhs_edge_visits=linear.rhs_edge_visits,
+        closure_edge_visits=linear.closure_edge_visits,
+        phase_times_ns=(
+            input_dag=input_dag_ns,
+            root_transitions=root_transitions_ns,
+            input_automaton=input_automaton_ns,
+            csr_build=linear.csr_build_ns,
+            linear_basis=linear.linear_basis_ns,
+            materialize=materialize_ns,
+            total=total_ns,
+        ),
     )
     return result, stats
 end
