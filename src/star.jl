@@ -1161,6 +1161,8 @@ function pseq_weighted_determinize_star_spa(
     ::Type{C};
     virtual_root_total::Union{Nothing,T}=nothing,
 ) where {T<:Integer,C<:Integer}
+    root_id < 1 && virtual_root_total === nothing &&
+        throw(ArgumentError("virtual_root_total is required for a virtual root"))
     csr = pseq_build_star_csr(
         graph, root_id, pool; virtual_root_total,
     )
@@ -1218,6 +1220,7 @@ function pseq_weighted_determinize_star_spa(
         # sufficient; a popped state's coefficient can no longer change.
         max_active_width = max(max_active_width, length(workspace.heap))
         while !isempty(workspace.heap)
+            max_active_width = max(max_active_width, length(workspace.heap))
             source_slot = pseq_star_heap_pop!(
                 workspace.heap, csr.state_totals,
             )
