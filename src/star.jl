@@ -465,3 +465,418 @@ function pseq_star_run_dag_paths(dag::PSeqStarRunDAG{T}) where {T}
 
     return paths
 end
+
+
+function pseq_transitions_star_dag!(
+    dag::PSeqStarRunDAG{T},
+    pool::PSeqPool{T},
+    kernel::PSeqKernel{C},
+) where {T<:Integer,C<:Integer}
+    total_weight = dag.prefix_weights[end]
+    frontiers = [Dict{PSeqStateKey,C}() for _ in dag.nodes]
+    frontiers[dag.root_id][PSeqStateKey(PSEQ_EMPTY_ID, 0x00)] = one(C)
+    output_edges = Dict{PSeqEdgeKey,C}()
+    one_value = one(T)
+    zero_value = zero(T)
+
+    for node_id in dag.order
+        node = @inbounds dag.nodes[node_id]
+        current = @inbounds frontiers[node_id]
+        isempty(current) && continue
+
+        if node_id == dag.terminal_id
+            for (state_key, coefficient) in current
+                iszero(coefficient) && continue
+                child_id = state_key.sequence_id
+                child_node = @inbounds pool.nodes[child_id]
+                final_weight = total_weight - child_node.total
+                if final_weight > zero_value
+                    final_weight >= convert(T, 2) ||
+                        error("star input DAG produced a forbidden final weight $final_weight")
+                    final_value_id = pseq_intern_value!(pool, final_weight)
+                    pseq_star_accumulate!(
+                        output_edges,
+                        PSeqEdgeKey(child_id, final_value_id),
+                        coefficient,
+                        1,
+                    )
+                end
+            end
+            continue
+        end
+
+        if node.symbol == PSEQ_STAR_Y
+            previous_weight = node.previous_start == 0 ? zero_value :
+                dag.prefix_weights[node.start] -
+                dag.prefix_weights[node.previous_start]
+
+            for (state_key, coefficient) in current
+                iszero(coefficient) && continue
+                sequence_id = state_key.sequence_id
+                previous_bit = state_key.boundary_bit
+
+                gap = if node.previous_start == 0
+                    zero_value
+                else
+                    sequence_node = @inbounds pool.nodes[sequence_id]
+                    previous_digit = sequence_node.value_id == 0 ? zero_value :
+                        (@inbounds pool.values[sequence_node.value_id])
+                    previous_weight - previous_digit - convert(T, previous_bit)
+                end
+
+                for first_edge in node.edges
+                    current_odd_weight = first_edge.weight
+                    next_even_node = @inbounds dag.nodes[first_edge.child_id]
+                    next_frontier = @inbounds frontiers[first_edge.child_id]
+
+                    # Retain the current odd run.
+                    for digit in one_value:current_odd_weight
+                        remainder = current_odd_weight - digit
+                        largest_bit = remainder > zero_value ? 1 : 0
+                        next_sequence_id = pseq_append_digit!(
+                            pool, sequence_id, digit,
+                        )
+
+                        for next_bit in 0:largest_bit
+                            binomial_u = remainder - convert(T, next_bit)
+                            factor = node.previous_start == 0 ? one(C) :
+                                pseq_gamma_binomial!(kernel, gap, binomial_u)
+                            sign = next_bit == 0 ? 1 : -1
+                            pseq_star_accumulate_product!(
+                                next_frontier,
+                                PSeqStateKey(next_sequence_id, UInt8(next_bit)),
+                                coefficient,
+                                factor,
+                                sign,
+                            )
+                        end
+                    end
+
+                    # Contract the current odd and following even run (OE
+                    # domino), then retain the next odd run.
+                    for second_edge in next_even_node.edges
+                        if second_edge.child_id == dag.terminal_id
+                            odd_factor = node.previous_start == 0 ? one(C) :
+                                pseq_gamma_binomial!(
+                                    kernel, gap, current_odd_weight - one_value,
+                                )
+                            odd_coefficient = pseq_coeff_mul(
+                                C, coefficient, odd_factor,
+                            )
+                            final_weight = total_weight -
+                                (@inbounds pool.nodes[sequence_id]).total
+
+                            if final_weight > zero_value
+                                final_weight >= convert(T, 2) ||
+                                    error("star OE domino produced a forbidden final weight $final_weight")
+                                final_value_id = pseq_intern_value!(
+                                    pool, final_weight,
+                                )
+                                pseq_star_accumulate!(
+                                    output_edges,
+                                    PSeqEdgeKey(sequence_id, final_value_id),
+                                    odd_coefficient,
+                                    1,
+                                )
+                            end
+                            continue
+                        end
+
+                        odd_factor = node.previous_start == 0 ? one(C) :
+                            pseq_gamma_binomial!(
+                                kernel, gap, current_odd_weight - one_value,
+                            )
+                        odd_coefficient = pseq_coeff_mul(
+                            C, coefficient, odd_factor,
+                        )
+                        current_even_weight = second_edge.weight
+                        next_odd_node = @inbounds dag.nodes[second_edge.child_id]
+
+                        for third_edge in next_odd_node.edges
+                            current_following_odd_weight = third_edge.weight
+                            target_frontier = @inbounds frontiers[third_edge.child_id]
+
+                            for digit in one_value:current_following_odd_weight
+                                remainder = current_following_odd_weight - digit
+                                largest_bit = remainder > zero_value ? 1 : 0
+                                next_sequence_id = pseq_append_digit!(
+                                    pool, sequence_id, digit,
+                                )
+
+                                for next_bit in 0:largest_bit
+                                    binomial_u = remainder - convert(T, next_bit)
+                                    factor = pseq_gamma_binomial!(
+                                        kernel,
+                                        current_even_weight - one_value,
+                                        binomial_u,
+                                    )
+                                    sign = next_bit == 0 ? 1 : -1
+                                    pseq_star_accumulate_product!(
+                                        target_frontier,
+                                        PSeqStateKey(
+                                            next_sequence_id, UInt8(next_bit),
+                                        ),
+                                        odd_coefficient,
+                                        factor,
+                                        sign,
+                                    )
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+        elseif node.symbol == PSEQ_STAR_X
+            for (state_key, coefficient) in current
+                iszero(coefficient) && continue
+                sequence_id = state_key.sequence_id
+                previous_bit = state_key.boundary_bit
+
+                for first_edge in node.edges
+                    current_even_weight = first_edge.weight
+                    next_frontier = @inbounds frontiers[first_edge.child_id]
+
+                    # Retain the current even run.
+                    for digit in one_value:current_even_weight
+                        remainder = current_even_weight - digit
+                        largest_bit = (
+                            previous_bit == 0x01 || remainder == zero_value
+                        ) ? 0 : 1
+                        next_sequence_id = pseq_append_digit!(
+                            pool, sequence_id, digit,
+                        )
+
+                        for next_bit in 0:largest_bit
+                            sign = next_bit == 0 ? 1 : -1
+                            pseq_star_accumulate!(
+                                next_frontier,
+                                PSeqStateKey(next_sequence_id, UInt8(next_bit)),
+                                coefficient,
+                                sign,
+                            )
+                        end
+                    end
+
+                    # Contract the current even and following odd run (EO
+                    # domino). The output sequence itself is not extended.
+                    if first_edge.child_id != dag.terminal_id
+                        next_odd_node = @inbounds dag.nodes[first_edge.child_id]
+                        for second_edge in next_odd_node.edges
+                            factor = pseq_gamma_binomial!(
+                                kernel,
+                                current_even_weight - one_value,
+                                second_edge.weight - one_value,
+                            )
+                            target_frontier = @inbounds frontiers[second_edge.child_id]
+                            pseq_star_accumulate_product!(
+                                target_frontier,
+                                PSeqStateKey(sequence_id, previous_bit),
+                                coefficient,
+                                factor,
+                                -1,
+                            )
+                        end
+                    end
+                end
+            end
+        else
+            error("unknown star run-DAG symbol $(node.symbol)")
+        end
+    end
+
+    filter!(pair -> !iszero(pair.second), output_edges)
+    return output_edges
+end
+
+const PSEQ_STAR_VIRTUAL_ROOT_ID = -1
+
+@inline function pseq_star_state_total(
+    pool::PSeqPool{T},
+    state_id::Int,
+    virtual_root_id::Int,
+    virtual_root_total::T,
+) where {T<:Integer}
+    state_id == virtual_root_id && return virtual_root_total
+    return (@inbounds pool.nodes[state_id]).total
+end
+
+function pseq_build_star_input_automaton(
+    root_edges::Dict{PSeqEdgeKey,C},
+    root_total::T,
+    pool::PSeqPool{T},
+    kernel::PSeqKernel{C},
+) where {T<:Integer,C<:Integer}
+    root_id = PSEQ_STAR_VIRTUAL_ROOT_ID
+    graph = Dict{Int,Vector{PSeqAutomatonEdge{C}}}()
+    root_outgoing = PSeqAutomatonEdge{C}[]
+    pending = Int[]
+    queued = Set{Int}()
+
+    sizehint!(root_outgoing, length(root_edges))
+    for (edge_key, coefficient) in root_edges
+        iszero(coefficient) && continue
+        child_id = edge_key.child_id
+        child_total = (@inbounds pool.nodes[child_id]).total
+        child_total < root_total ||
+            error("star virtual-root transition did not decrease total weight")
+        final_weight = @inbounds pool.values[edge_key.final_value_id]
+        final_weight >= convert(T, 2) ||
+            error("star virtual-root edge produced a forbidden label")
+        push!(root_outgoing, PSeqAutomatonEdge{C}(
+            edge_key.final_value_id, child_id, coefficient,
+        ))
+        if !(child_id in queued)
+            push!(queued, child_id)
+            push!(pending, child_id)
+        end
+    end
+    sort!(root_outgoing; by=edge -> (edge.label_id, edge.child_id))
+    graph[root_id] = root_outgoing
+
+    transition_workspace = PSeqTransitionWorkspace(C)
+    weights_buffer = T[]
+    transition_edges = length(root_outgoing)
+
+    while !isempty(pending)
+        state_id = pop!(pending)
+
+        if state_id == PSEQ_EMPTY_ID
+            graph[state_id] = PSeqAutomatonEdge{C}[]
+            continue
+        end
+
+        state_node = @inbounds pool.nodes[state_id]
+        pseq_state_weights!(weights_buffer, pool, state_id)
+        transitions = pseq_transitions!(
+            transition_workspace, weights_buffer, state_node.total, pool, kernel,
+        )
+
+        outgoing = PSeqAutomatonEdge{C}[]
+        sizehint!(outgoing, length(transitions))
+
+        for (edge_key, coefficient) in transitions
+            iszero(coefficient) && continue
+            child_id = edge_key.child_id
+            child_total = (@inbounds pool.nodes[child_id]).total
+            child_total < state_node.total ||
+                error("star automaton transition did not decrease total weight")
+
+            final_weight = @inbounds pool.values[edge_key.final_value_id]
+            final_weight >= convert(T, 2) ||
+                error("star automaton produced a forbidden output label")
+
+            push!(outgoing, PSeqAutomatonEdge{C}(
+                edge_key.final_value_id, child_id, coefficient,
+            ))
+
+            if !(child_id in queued)
+                push!(queued, child_id)
+                push!(pending, child_id)
+            end
+        end
+
+        sort!(outgoing; by=edge -> (edge.label_id, edge.child_id))
+        transition_edges += length(outgoing)
+        graph[state_id] = outgoing
+    end
+
+    return graph, length(graph), transition_edges
+end
+
+function pseq_run_star_input(
+    index,
+    ::Type{C};
+    with_stats::Bool=false,
+    minimize_trie::Bool=true,
+) where {C<:Integer}
+    dag = pseq_star_run_dag(index)
+    T = eltype(dag.prefix_weights)
+    total_weight = dag.prefix_weights[end]
+    pool = PSeqPool{T}(;
+        small_value_limit=Int(min(maximum(dag.prefix_weights[2:end]), 16)),
+    )
+    kernel = PSeqKernel(T, C)
+
+    root_edges = pseq_transitions_star_dag!(dag, pool, kernel)
+    graph, state_count, transition_edges =
+        pseq_build_star_input_automaton(
+            root_edges, total_weight, pool, kernel,
+        )
+
+    nodes, root_trie_id, root_scale, trie_edges_before, max_subset_width =
+        pseq_weighted_determinize_star_dict(
+            graph, PSEQ_STAR_VIRTUAL_ROOT_ID, pool, C;
+            virtual_root_total=total_weight,
+        )
+
+    trie_states_before = length(nodes)
+    if minimize_trie
+        nodes, root_trie_id, root_scale, trie_edges, suffix_merges =
+            pseq_minimize_reverse_trie(nodes, root_trie_id, root_scale)
+    else
+        trie_edges = trie_edges_before
+        suffix_merges = 0
+    end
+
+    result = pseq_materialize_reverse_trie(
+        pool, nodes, root_trie_id, root_scale,
+    )
+    with_stats || return result
+
+    stats = (
+        input_dag_states=length(dag.nodes),
+        input_dag_edges=dag.edge_count,
+        root_transition_edges=length(root_edges),
+        recursive_states=state_count,
+        transition_edges=transition_edges,
+        trie_states_before_minimization=trie_states_before,
+        trie_states=length(nodes),
+        trie_edges_before_minimization=trie_edges_before,
+        trie_edges=trie_edges,
+        max_subset_width=max_subset_width,
+        suffix_series_merges=suffix_merges,
+        coefficient_backend=(C === Int128 ? :int128 : :bigint),
+        output_terms=length(result),
+    )
+    return result, stats
+end
+
+"""
+    drop1_star(index; with_stats=false, coefficient_backend=:auto,
+               minimize_trie=true)
+
+Compute the multiple diamond-zeta star Drop1 expansion using a run-length
+input DAG and the fused signed-path output determinizer.
+"""
+function drop1_star(
+    index;
+    with_stats::Bool=false,
+    coefficient_backend::Symbol=:auto,
+    minimize_trie::Bool=true,
+)
+    if coefficient_backend === :bigint
+        return pseq_run_star_input(
+            index, BigInt; with_stats, minimize_trie,
+        )
+    elseif coefficient_backend === :int128
+        return pseq_run_star_input(
+            index, Int128; with_stats, minimize_trie,
+        )
+    elseif coefficient_backend !== :auto
+        throw(ArgumentError(
+            "coefficient_backend must be :auto, :int128, or :bigint",
+        ))
+    end
+
+    try
+        return pseq_run_star_input(
+            index, Int128; with_stats, minimize_trie,
+        )
+    catch err
+        err isa OverflowError || rethrow()
+        return pseq_run_star_input(
+            index, BigInt; with_stats, minimize_trie,
+        )
+    end
+end
