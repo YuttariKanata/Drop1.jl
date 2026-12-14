@@ -185,6 +185,85 @@ end
     end
 end
 
+@testset "Packed states for general matrix targets" begin
+    weights = [3, 1, 7, 2, 5, 4]
+    parameters = Drop1.pseq_matrix_pack_parameters(weights)
+    @test parameters !== nothing
+    width, digit_mask = parameters
+    state = Drop1.pseq_matrix_pack_state(weights, width)
+    @test Drop1.pseq_matrix_packed_length(state, width) == length(weights)
+    @test Drop1.pseq_matrix_unpack_state(state, width, digit_mask) == weights
+    @test Drop1.pseq_matrix_packed_length(one(UInt128), width) == 0
+
+    reversed_state = Drop1.pseq_matrix_pack_state(reverse(weights), width)
+    @test Drop1.pseq_matrix_canonical_packed_state(
+        state, width, digit_mask,
+    ) == Drop1.pseq_matrix_canonical_packed_state(
+        reversed_state, width, digit_mask,
+    )
+
+    c = [2, 3, 4, 5]
+    a = [0, 1, 0, 2]
+    positions = [1, 2, 4]
+    tuple_child = Drop1.pseq_matrix_make_child_key(
+        Tuple, c, positions, a, 0,
+    )
+    packed_child = Drop1.pseq_matrix_make_child_key(
+        UInt128, c, positions, a, 2,
+    )
+    @test tuple_child == (2, 2, 3)
+    @test Drop1.pseq_matrix_unpack_state(
+        packed_child, 2, UInt128(3),
+    ) == collect(tuple_child)
+
+    @test Drop1.pseq_matrix_pack_parameters(fill(128, 20)) === nothing
+    @test Drop1.pseq_matrix_pack_parameters(
+        BigInt[big(1) << 80, 1],
+    ) === nothing
+
+    cases = (
+        ((2, 2, 2, 2), (3, 5)),
+        ((2, 3, 2, 3), (4, 6)),
+        ((1, 2, 3, 2, 2, 2), (3, 3, 6)),
+        ((2, 2, 2, 2, 2, 2), (3, 3, 3, 3)),
+        ((1, 1, 2, 2, 3, 3), (4, 4, 4)),
+    )
+
+    for (c, term) in cases
+        auto_value, auto_stats = Drop1.pseq_matrix_target_coefficient(
+            collect(c), collect(term), Int128; with_stats=true,
+        )
+        packed_value, packed_stats = Drop1.pseq_matrix_target_coefficient(
+            collect(c), collect(term), Int128;
+            with_stats=true, state_backend=:packed,
+        )
+        tuple_value, tuple_stats = Drop1.pseq_matrix_target_coefficient(
+            collect(c), collect(term), Int128;
+            with_stats=true, state_backend=:tuple,
+        )
+        @test auto_value == packed_value == tuple_value == drop1_coefficient_from_c(c, term)
+        @test auto_stats.state_backend === :packed
+        @test packed_stats.state_backend === :packed
+        @test tuple_stats.state_backend === :tuple
+        @test packed_stats.packed_width > 0
+        @test packed_stats.unique_states == tuple_stats.unique_states
+    end
+
+    big_value = Drop1.pseq_matrix_target_coefficient(
+        BigInt[2, 3, 2, 3], BigInt[4, 6], BigInt;
+        state_backend=:packed,
+    )
+    tuple_big_value = Drop1.pseq_matrix_target_coefficient(
+        BigInt[2, 3, 2, 3], BigInt[4, 6], BigInt;
+        state_backend=:tuple,
+    )
+    @test big_value == tuple_big_value
+    @test_throws ArgumentError Drop1.pseq_matrix_target_coefficient(
+        fill(128, 20), fill(128, 20), Int128;
+        state_backend=:packed,
+    )
+end
+
 @testset "Matrix target state folding" begin
     cases = (
         ((1, 2, 2, 3), (2, 3, 3)),

@@ -267,6 +267,9 @@ mutable struct PSeqMatrixTargetContext{C<:Integer,T<:Integer}
     target::Vector{Int}
     pattern_cache::Dict{Int,Vector{Vector{PSeqTargetPattern}}}
     coefficient_cache::Dict{Tuple,C}
+    packed_coefficient_cache::Dict{UInt128,C}
+    packed_width::Int
+    packed_digit_mask::UInt128
     kernel::PSeqKernel{C}
     dp_left::Vector{C}
     dp_right::Vector{C}
@@ -283,16 +286,17 @@ PSeqMatrixTargetContext(
 ) where {C<:Integer,T<:Integer} =
     PSeqMatrixTargetContext{C,T}(
         Int[], Dict{Int,Vector{Vector{PSeqTargetPattern}}}(),
-        Dict{Tuple,C}(), PSeqKernel(T,C), C[], C[],
+        Dict{Tuple,C}(), Dict{UInt128,C}(), 0, 0,
+        PSeqKernel(T,C), C[], C[],
         canonicalize, prune_support, PSeqMatrixTargetStats(),
     )
 
 @inline function pseq_matrix_add_child_coefficient!(
     ::Type{Int128},
-    contributions::Dict{Tuple,Int128},
-    child::Tuple,
+    contributions::Dict{K,Int128},
+    child::K,
     value::Int128,
-)
+) where {K}
     previous = get(contributions, child, nothing)
     if previous === nothing
         contributions[child] = value
@@ -304,10 +308,10 @@ end
 
 @inline function pseq_matrix_add_child_coefficient!(
     ::Type{BigInt},
-    contributions::Dict{Tuple,BigInt},
-    child::Tuple,
+    contributions::Dict{K,BigInt},
+    child::K,
     value::BigInt,
-)
+) where {K}
     previous = get(contributions, child, nothing)
     if previous === nothing
         contributions[child] = value
@@ -315,6 +319,127 @@ end
     end
     InPlace.add!(previous, previous, value)
     return true
+end
+
+@inline function pseq_matrix_packed_length(
+    state::UInt128,
+    width::Int,
+)::Int
+    return (127 - leading_zeros(state)) ÷ width
+end
+
+function pseq_matrix_pack_parameters(weights::AbstractVector{<:Integer})
+    n = length(weights)
+    n > 0 && iseven(n) || return nothing
+    all(value -> value > 0, weights) || return nothing
+
+    max_value = maximum(weights)
+    max_value <= typemax(Int) || return nothing
+    width = max(1, ndigits(Int(max_value) - 1; base=2))
+    width <= 127 ÷ n || return nothing
+
+    digit_mask = (one(UInt128) << width) - one(UInt128)
+    return width, digit_mask
+end
+
+function pseq_matrix_pack_state(
+    weights::AbstractVector{<:Integer},
+    width::Int,
+)
+    n = length(weights)
+    state = one(UInt128) << (width * n)
+    for i in 1:n
+        digit = UInt128(Int(@inbounds(weights[i])) - 1)
+        state |= digit << (width * (i - 1))
+    end
+    return state
+end
+
+function pseq_matrix_unpack_state(
+    state::UInt128,
+    width::Int,
+    digit_mask::UInt128,
+)
+    n = pseq_matrix_packed_length(state, width)
+    weights = Vector{Int}(undef, n)
+    for i0 in 0:(n - 1)
+        digit = (state >> (width * i0)) & digit_mask
+        @inbounds weights[i0 + 1] = Int(digit) + 1
+    end
+    return weights
+end
+
+function pseq_matrix_canonical_packed_state(
+    state::UInt128,
+    width::Int,
+    digit_mask::UInt128,
+)
+    n = pseq_matrix_packed_length(state, width)
+    for i0 in 0:(n ÷ 2 - 1)
+        left = (state >> (width * i0)) & digit_mask
+        right = (state >> (width * (n - i0 - 1))) & digit_mask
+        left == right && continue
+        left < right && return state
+
+        reversed = one(UInt128) << (width * n)
+        for j in 0:(n - 1)
+            digit = (state >> (width * j)) & digit_mask
+            reversed |= digit << (width * (n - j - 1))
+        end
+        return reversed
+    end
+    return state
+end
+
+@inline function pseq_matrix_make_child_key(
+    ::Type{Tuple},
+    c,
+    positions::Vector{Int},
+    a::Vector{Int},
+    width::Int,
+)::Tuple
+    T = eltype(c)
+    child = Vector{T}(undef, length(positions))
+    for (j, position) in enumerate(positions)
+        @inbounds child[j] = c[position] - T(a[position])
+    end
+    return Tuple(child)
+end
+
+@inline function pseq_matrix_make_child_key(
+    ::Type{UInt128},
+    c::AbstractVector{<:Integer},
+    positions::Vector{Int},
+    a::Vector{Int},
+    width::Int,
+)::UInt128
+    n = length(positions)
+    child = one(UInt128) << (width * n)
+    for j in 1:n
+        position = @inbounds positions[j]
+        value = Int(@inbounds(c[position])) - (@inbounds a[position])
+        digit = UInt128(value - 1)
+        child |= digit << (width * (j - 1))
+    end
+    return child
+end
+
+@inline function pseq_matrix_canonical_child(
+    ::Type{Tuple},
+    child::Tuple,
+    ctx::PSeqMatrixTargetContext,
+)
+    return pseq_matrix_canonical_state(child)
+end
+
+@inline function pseq_matrix_canonical_child(
+    ::Type{UInt128},
+    child::UInt128,
+    ctx::PSeqMatrixTargetContext,
+)
+    return pseq_matrix_canonical_packed_state(
+        child, ctx.packed_width, ctx.packed_digit_mask,
+    )
 end
 
 @inline function pseq_matrix_vertex_weight(
@@ -564,7 +689,7 @@ end
 
 function pseq_matrix_target_allocate!(
     ctx::PSeqMatrixTargetContext{C},
-    c::Tuple{Vararg{T}},
+    c,
     pattern::PSeqTargetPattern,
     a::Vector{Int},
     position_index::Int,
@@ -572,8 +697,9 @@ function pseq_matrix_target_allocate!(
     remaining_capacity::Int,
     positive_run::Int,
     target_weight::Int,
-    contributions::Dict{Tuple,C},
-)::Nothing where {C<:Integer,T<:Integer}
+    contributions::Dict{K,C},
+)::Nothing where {C<:Integer,K}
+    T = eltype(c)
     stats = ctx.stats
     stats.allocation_nodes += 1
     remaining_weight <= remaining_capacity || return nothing
@@ -593,14 +719,11 @@ function pseq_matrix_target_allocate!(
         iszero(local_coefficient) && return nothing
         stats.local_nonzeros += 1
 
-        positions = pattern.remaining_vertices
-        child = Vector{T}(undef, length(positions))
-        for (j, position) in enumerate(positions)
-            @inbounds child[j] = c[position] - T(a[position])
-        end
-        child_state = Tuple(child)
+        child_state = pseq_matrix_make_child_key(
+            K, c, pattern.remaining_vertices, a, ctx.packed_width,
+        )
         if ctx.canonicalize
-            canonical = pseq_matrix_canonical_state(child_state)
+            canonical = pseq_matrix_canonical_child(K, child_state, ctx)
             if canonical != child_state
                 stats.canonicalized_states += 1
                 child_state = canonical
@@ -666,10 +789,11 @@ end
 
 function pseq_matrix_target_children!(
     ctx::PSeqMatrixTargetContext{C},
-    c::Tuple{Vararg{T}},
+    c,
     target_index::Int,
-    child_coefficients::Dict{Tuple,C},
-)::Nothing where {C<:Integer,T<:Integer}
+    child_coefficients::Dict{K,C},
+)::Nothing where {C<:Integer,K}
+    T = eltype(c)
     stats = ctx.stats
     n = length(c)
     target_weight = @inbounds ctx.target[target_index]
@@ -777,6 +901,66 @@ function pseq_matrix_target_recursive!(
     return total
 end
 
+function pseq_matrix_target_recursive_packed!(
+    ctx::PSeqMatrixTargetContext{C},
+    state::UInt128,
+    target_index::Int,
+)::C where {C<:Integer}
+    stats = ctx.stats
+    stats.recursive_calls += 1
+
+    if ctx.canonicalize
+        canonical = pseq_matrix_canonical_packed_state(
+            state, ctx.packed_width, ctx.packed_digit_mask,
+        )
+        if canonical != state
+            stats.canonicalized_states += 1
+            state = canonical
+        end
+    end
+
+    n = pseq_matrix_packed_length(state, ctx.packed_width)
+    if target_index == 0
+        return iszero(n) ? one(C) : zero(C)
+    elseif iszero(n)
+        return zero(C)
+    end
+
+    cached = get(ctx.packed_coefficient_cache, state, nothing)
+    if cached !== nothing
+        stats.memo_hits += 1
+        return cached
+    end
+
+    c = pseq_matrix_unpack_state(
+        state, ctx.packed_width, ctx.packed_digit_mask,
+    )
+    child_coefficients = Dict{UInt128,C}()
+    pseq_matrix_target_children!(
+        ctx, c, target_index, child_coefficients,
+    )
+
+    total = zero(C)
+    for (child, local_coefficient) in child_coefficients
+        if iszero(local_coefficient)
+            stats.cancelled_child_states += 1
+            continue
+        end
+
+        stats.recursive_edges += 1
+        child_value = pseq_matrix_target_recursive_packed!(
+            ctx, child, target_index - 1,
+        )
+        iszero(child_value) && continue
+        total = pseq_matrix_accumulate_product(
+            C, total, local_coefficient, child_value, 1,
+        )
+    end
+
+    ctx.packed_coefficient_cache[state] = total
+    return total
+end
+
 function pseq_matrix_target_forward!(
     ctx::PSeqMatrixTargetContext{C},
     root::Tuple{Vararg{T}},
@@ -852,6 +1036,7 @@ function pseq_matrix_target_coefficient(
     canonicalize::Bool=true,
     prune_support::Bool=true,
     algorithm::Symbol=:recursive,
+    state_backend::Symbol=:auto,
 ) where {T<:Integer,C<:Integer}
     isempty(term) && return zero(C)
     length(weights) <= 24 || return nothing
@@ -865,9 +1050,34 @@ function pseq_matrix_target_coefficient(
     context.target = target
     context.dp_left = zeros(C, max_target + 1)
     context.dp_right = zeros(C, max_target + 1)
+
+    packed_parameters = pseq_matrix_pack_parameters(weights)
+    backend = if state_backend === :auto
+        algorithm === :recursive && packed_parameters !== nothing ?
+            :packed : :tuple
+    elseif state_backend === :tuple
+        :tuple
+    elseif state_backend === :packed
+        algorithm === :recursive ||
+            throw(ArgumentError("state_backend=:packed requires algorithm=:recursive"))
+        packed_parameters === nothing &&
+            throw(ArgumentError("weights do not fit the UInt128 packed representation"))
+        :packed
+    else
+        throw(ArgumentError("state_backend must be :auto, :tuple, or :packed"))
+    end
+
     result = if algorithm === :forward
         pseq_matrix_target_forward!(
             context, Tuple(weights), length(target),
+        )
+    elseif algorithm === :recursive && backend === :packed
+        width, digit_mask = packed_parameters
+        context.packed_width = width
+        context.packed_digit_mask = digit_mask
+        state = pseq_matrix_pack_state(weights, width)
+        pseq_matrix_target_recursive_packed!(
+            context, state, length(target),
         )
     elseif algorithm === :recursive
         pseq_matrix_target_recursive!(
@@ -880,9 +1090,14 @@ function pseq_matrix_target_coefficient(
     with_stats || return result
     stats = context.stats
     unique_states = algorithm === :forward ?
-        stats.frontier_states : length(context.coefficient_cache)
+        stats.frontier_states :
+        backend === :packed ?
+            length(context.packed_coefficient_cache) :
+            length(context.coefficient_cache)
     return result, (
         algorithm=algorithm,
+        state_backend=backend,
+        packed_width=backend === :packed ? context.packed_width : 0,
         unique_states=unique_states,
         recursive_calls=stats.recursive_calls,
         memo_hits=stats.memo_hits,
