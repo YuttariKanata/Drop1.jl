@@ -746,7 +746,8 @@ function pseq_build_star_input_automaton(
             push!(pending, child_id)
         end
     end
-    sort!(root_outgoing; by=edge -> (edge.label_id, edge.child_id))
+    # NFA edge order is semantically irrelevant. The determinizer aggregates
+    # coefficients by destination and canonicalizes its output branches later.
     graph[root_id] = root_outgoing
 
     transition_workspace = PSeqTransitionWorkspace(C)
@@ -791,7 +792,6 @@ function pseq_build_star_input_automaton(
             end
         end
 
-        sort!(outgoing; by=edge -> (edge.label_id, edge.child_id))
         transition_edges += length(outgoing)
         graph[state_id] = outgoing
     end
